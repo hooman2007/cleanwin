@@ -52,7 +52,7 @@ Review the package list before confirming. Removing Windows packages may affect 
 ```powershell
 git clone https://github.com/hooman2007/cleanwin.git
 cd cleanwin
-py -m pip install PyQt5==5.15.10
+py -m pip install -r requirements.txt
 py cleanwin.py
 ```
 
@@ -79,6 +79,7 @@ The executable is created at `dist/CleanWinApp.exe`.
 cleanwin.py              Main application source
 desktop_apps.py          Desktop app inventory and uninstall dialog
 Version.txt              Windows executable version metadata
+requirements.txt         Pinned Python dependencies
 icons/                   App and interface icons
 screenshots/             README screenshots
 README.md                Project documentation
