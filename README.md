@@ -35,6 +35,8 @@ Review the package list before confirming. Removing Windows packages may affect 
 
 ### Screenshots
 
+> These screenshots show the earlier v1.0.1 interface; the 2.0.0 release adds separate installed-app managers.
+
 **Main window**
 
 ![CleanWin main window](screenshots/main_window.png)
@@ -121,11 +123,11 @@ CleanWin یک ابزار فارسی و انگلیسی برای حذف برنام
 ```powershell
 git clone https://github.com/hooman2007/cleanwin.git
 cd cleanwin
-py -m pip install PyQt5==5.15.10
+py -m pip install -r requirements.txt
 py cleanwin.py
 ```
 
-برای حذف بسته‌ها، CleanWin را با دسترسی مدیر اجرا کنید.
+برای حذف AppX از همهٔ حساب‌ها در پنجرهٔ اصلی، CleanWin را با دسترسی مدیر اجرا کنید. حذف AppX از حساب فعلی به دسترسی مدیر نیاز ندارد؛ حذف‌کنندهٔ بعضی برنامه‌های دسکتاپ ممکن است درخواست UAC نمایش دهد.
 
 ### نسخهٔ منتشرشده
 
