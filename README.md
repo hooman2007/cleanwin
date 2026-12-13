@@ -1,6 +1,6 @@
 # CleanWin
 
-CleanWin 2.0.0 (development) is a bilingual Windows utility for managing built-in AppX packages and installed desktop applications.
+CleanWin 2.0.0 is a bilingual Windows utility for managing built-in AppX packages and installed desktop applications.
 
 [English](#english) · [فارسی](#فارسی) · [Latest release](https://github.com/hooman2007/cleanwin/releases)
 
@@ -58,11 +58,11 @@ py -m pip install -r requirements.txt
 py cleanwin.py
 ```
 
-The interface can be opened normally. Run CleanWin as administrator when you want to remove packages.
+The interface can be opened normally. Run CleanWin as administrator to use the curated all-user AppX removal flow. Current-account AppX removals do not require administrator access; computer-wide desktop uninstallers may request approval through Windows UAC.
 
 ### Download the published release
 
-Download [CleanWin_v1.0.1.zip](https://github.com/hooman2007/cleanwin/releases/tag/v1.0.1), the latest published binary release. It predates CleanWin 2.0.0 and should not be used to remove packages. CleanWin 2.0.0 is currently in development on this branch and does not yet have a published executable. Validate it on Windows 10 and 11 before creating a release.
+Download [CleanWin-v2.0.0-Windows-x64.zip](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.0), extract it, and run CleanWinApp.exe. The v1.0.1 binary is obsolete and should not be used for package removal.
 
 ### Build an executable from the current source
 
@@ -129,7 +129,7 @@ py cleanwin.py
 
 ### نسخهٔ منتشرشده
 
-فایل [CleanWin_v1.0.1.zip](https://github.com/hooman2007/cleanwin/releases/tag/v1.0.1) آخرین نسخهٔ اجرایی منتشرشده است، اما برای حذف برنامه‌ها از آن استفاده نکنید. سورس نسخهٔ ۲.۰.۰ در شاخهٔ توسعه است و هنوز فایل اجرایی منتشرشده ندارد؛ پیش از انتشار باید روی Windows 10 و 11 بررسی شود.
+فایل [CleanWin-v2.0.0-Windows-x64.zip](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.0) را دریافت و از حالت فشرده خارج کنید، سپس CleanWinApp.exe را اجرا کنید. فایل اجرایی v1.0.1 قدیمی است و برای حذف برنامه‌ها مناسب نیست.
 
 ### مجوز
 
