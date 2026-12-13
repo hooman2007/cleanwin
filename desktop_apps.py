@@ -350,3 +350,272 @@ class DesktopAppsDialog(QDialog):
             event.ignore()
             return
         event.accept()
+
+
+class _AppxTask(QThread):
+    finished_result = pyqtSignal(bool, object)
+
+    def __init__(self, mode, entry=None, parent=None):
+        super().__init__(parent)
+        self.mode = mode
+        self.entry = entry or {}
+
+    def _script(self):
+        protected_names = [
+            "Microsoft.WindowsStore", "Microsoft.DesktopAppInstaller",
+            "Microsoft.Windows.ShellExperienceHost", "Microsoft.Windows.StartMenuExperienceHost",
+            "Microsoft.Windows.Search", "Microsoft.Windows.Cortana",
+            "Microsoft.AAD.BrokerPlugin", "Microsoft.AccountsControl",
+            "Microsoft.Windows.CloudExperienceHost", "Microsoft.Windows.LockApp",
+            "Microsoft.Windows.SecHealthUI", "Microsoft.Windows.ContentDeliveryManager",
+            "Microsoft.Windows.PrintDialog", "Microsoft.Windows.ParentalControls",
+        ]
+        if self.mode == "scan":
+            protected_json = json.dumps(protected_names)
+            return r"""
+$ErrorActionPreference = 'Stop'
+$protected = ConvertFrom-Json @'
+__PROTECTED__
+'@
+$apps = @(Get-AppxPackage | Where-Object {
+    -not $_.IsFramework -and
+    -not $_.IsResourcePackage -and
+    -not $_.NonRemovable -and
+    $_.Name -notin $protected -and
+    $_.Name -notmatch '^(Microsoft\\.VCLibs|Microsoft\\.NET\\.Native|Microsoft\\.UI\\.Xaml|Microsoft\\.WindowsAppRuntime)'
+} | Select-Object Name, PackageFullName, Version, PublisherId)
+ConvertTo-Json -InputObject @($apps) -Compress -Depth 4
+""".replace("__PROTECTED__", protected_json)
+        encoded = base64.b64encode(json.dumps(self.entry, ensure_ascii=False).encode("utf-8")).decode("ascii")
+        protected_json = json.dumps(protected_names)
+        return r"""
+$ErrorActionPreference = 'Stop'
+$entry = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('__ENTRY__')) | ConvertFrom-Json
+$protected = ConvertFrom-Json @'
+__PROTECTED__
+'@
+$package = Get-AppxPackage | Where-Object { $_.PackageFullName -ceq [string]$entry.package } | Select-Object -First 1
+if (-not $package) { throw 'The selected package is no longer installed for this account. Refresh and try again.' }
+if ($package.IsFramework -or $package.IsResourcePackage -or $package.NonRemovable -or
+    $package.Name -in $protected -or
+    $package.Name -match '^(Microsoft\\.VCLibs|Microsoft\\.NET\\.Native|Microsoft\\.UI\\.Xaml|Microsoft\\.WindowsAppRuntime)') {
+    throw 'Windows marked this package as protected. CleanWin will not remove it.'
+}
+Remove-AppxPackage -Package $package.PackageFullName -ErrorAction Stop
+[pscustomobject]@{ success = $true; package = $package.PackageFullName } | ConvertTo-Json -Compress
+""".replace("__ENTRY__", encoded).replace("__PROTECTED__", protected_json)
+
+    def run(self):
+        try:
+            completed = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", self._script()],
+                capture_output=True,
+                text=True,
+                timeout=600,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            self.finished_result.emit(False, "The operation timed out.")
+            return
+        except OSError as error:
+            self.finished_result.emit(False, str(error))
+            return
+        if completed.returncode != 0:
+            self.finished_result.emit(False, completed.stderr.strip() or "PowerShell returned an error.")
+            return
+        try:
+            payload = json.loads(completed.stdout.strip() or "null")
+        except json.JSONDecodeError as error:
+            self.finished_result.emit(False, f"Could not read PowerShell output: {error}")
+            return
+        self.finished_result.emit(True, payload)
+
+
+class AppxAppsDialog(QDialog):
+    """Manage removable AppX packages for the current Windows account only."""
+
+    def __init__(self, lang="en", parent=None):
+        super().__init__(parent)
+        self.lang = lang
+        self._task = None
+        self._tasks = []
+        self._apps = []
+        self._labels = {
+            "en": {
+                "title": "Installed Store and AppX apps",
+                "intro": "This list shows removable AppX packages for the current Windows account only. It does not change other accounts or prevent installation for new accounts.",
+                "search": "Search by package name, version, or publisher…",
+                "refresh": "Refresh",
+                "remove": "Remove from this account",
+                "close": "Close",
+                "name": "Package",
+                "version": "Version",
+                "publisher": "Publisher ID",
+                "loading": "Loading AppX packages…",
+                "empty": "No removable AppX packages were found.",
+                "confirm": "Remove this exact package from the current account?\n\n{name}\n{package}\n\nThis will not remove it from other accounts or from the Windows image.",
+                "done": "The package was removed from the current account.",
+                "error": "Could not remove the package.",
+                "found": "{count} removable packages found",
+            },
+            "fa": {
+                "title": "برنامه‌های Store و AppX نصب‌شده",
+                "intro": "این فهرست فقط بسته‌های قابل‌حذف AppX حساب فعلی ویندوز را نشان می‌دهد. روی حساب‌های دیگر یا نصب برنامه برای حساب‌های جدید اثری ندارد.",
+                "search": "جستجو بر اساس نام بسته، نسخه یا ناشر…",
+                "refresh": "بازخوانی",
+                "remove": "حذف از این حساب",
+                "close": "بستن",
+                "name": "بسته",
+                "version": "نسخه",
+                "publisher": "شناسهٔ ناشر",
+                "loading": "در حال خواندن بسته‌های AppX…",
+                "empty": "بستهٔ AppX قابل‌حذف پیدا نشد.",
+                "confirm": "این بستهٔ دقیق از حساب فعلی حذف شود؟\n\n{name}\n{package}\n\nاین کار بسته را از حساب‌های دیگر یا تصویر ویندوز حذف نمی‌کند.",
+                "done": "بسته از حساب فعلی حذف شد.",
+                "error": "حذف بسته انجام نشد.",
+                "found": "{count} بستهٔ قابل‌حذف پیدا شد",
+            },
+        }[lang]
+        self.setWindowTitle(self._labels["title"])
+        self.setMinimumSize(820, 540)
+        if lang == "fa":
+            self.setLayoutDirection(Qt.RightToLeft)
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel(self._labels["intro"]))
+        search_row = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(self._labels["search"])
+        self.search.textChanged.connect(self._populate)
+        search_row.addWidget(self.search)
+        self.refresh_button = QPushButton(self._labels["refresh"])
+        self.refresh_button.clicked.connect(self.refresh)
+        search_row.addWidget(self.refresh_button)
+        layout.addLayout(search_row)
+
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels([
+            self._labels["name"], self._labels["version"], self._labels["publisher"]
+        ])
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.horizontalHeader().setSectionResizeMode(0, self.table.horizontalHeader().Stretch)
+        self.table.itemSelectionChanged.connect(self._selection_changed)
+        layout.addWidget(self.table)
+
+        self.status = QLabel("")
+        layout.addWidget(self.status)
+        buttons = QHBoxLayout()
+        self.remove_button = QPushButton(self._labels["remove"])
+        self.remove_button.setEnabled(False)
+        self.remove_button.clicked.connect(self.remove_selected)
+        buttons.addWidget(self.remove_button)
+        buttons.addStretch()
+        close_button = QPushButton(self._labels["close"])
+        close_button.clicked.connect(self.reject)
+        buttons.addWidget(close_button)
+        layout.addLayout(buttons)
+        self.refresh()
+
+    def _start_task(self, task, callback):
+        self._task = task
+        self._tasks.append(task)
+        task.finished_result.connect(callback)
+        task.finished.connect(lambda finished_task=task: self._task_finished(finished_task))
+        task.finished.connect(task.deleteLater)
+        task.start()
+
+    def _task_finished(self, task):
+        if task in self._tasks:
+            self._tasks.remove(task)
+        if self._task is task:
+            self._task = None
+
+    def _set_busy(self, busy, message=""):
+        self.refresh_button.setEnabled(not busy)
+        self.search.setEnabled(not busy)
+        self.status.setText(message)
+        if busy:
+            self.remove_button.setEnabled(False)
+        else:
+            self._selection_changed()
+
+    def refresh(self):
+        self._set_busy(True, self._labels["loading"])
+        self.table.setRowCount(0)
+        self._start_task(_AppxTask("scan", parent=self), self._scan_finished)
+
+    def _scan_finished(self, success, payload):
+        if not success:
+            self._set_busy(False, str(payload))
+            QMessageBox.critical(self, self._labels["title"], str(payload))
+            return
+        self._apps = payload if isinstance(payload, list) else ([payload] if payload else [])
+        self._populate()
+        count = len(self._apps)
+        message = self._labels["empty"] if not count else self._labels["found"].format(count=count)
+        self._set_busy(False, message)
+
+    def _populate(self):
+        query = self.search.text().strip().casefold()
+        rows = [
+            app for app in self._apps
+            if not query or query in " ".join(
+                str(app.get(key, "")) for key in ("Name", "PackageFullName", "Version", "PublisherId")
+            ).casefold()
+        ]
+        self.table.setRowCount(len(rows))
+        for row, app in enumerate(rows):
+            values = (
+                app.get("Name", ""),
+                app.get("Version", ""),
+                app.get("PublisherId", ""),
+            )
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                item.setData(Qt.UserRole, app)
+                self.table.setItem(row, column, item)
+        self._selection_changed()
+
+    def _selection_changed(self):
+        selected = self.table.selectedItems()
+        self.remove_button.setEnabled(bool(selected and not (self._task and self._task.isRunning())))
+
+    def remove_selected(self):
+        selected = self.table.selectedItems()
+        if not selected:
+            return
+        app = selected[0].data(Qt.UserRole)
+        answer = QMessageBox.question(
+            self,
+            self._labels["remove"],
+            self._labels["confirm"].format(name=app.get("Name", ""), package=app.get("PackageFullName", "")),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        self._set_busy(True, self._labels["loading"])
+        self._start_task(_AppxTask("uninstall", {"package": app.get("PackageFullName", "")}, self), self._remove_finished)
+
+    def _remove_finished(self, success, payload):
+        if not success:
+            self._set_busy(False, str(payload))
+            QMessageBox.critical(self, self._labels["error"], str(payload))
+            return
+        QMessageBox.information(self, self._labels["title"], self._labels["done"])
+        self.refresh()
+
+    def closeEvent(self, event):
+        if any(task.isRunning() for task in self._tasks):
+            QMessageBox.warning(
+                self,
+                self._labels["title"],
+                "Wait for the current operation to finish." if self.lang == "en" else "تا پایان عملیات صبر کنید.",
+            )
+            event.ignore()
+            return
+        event.accept()
