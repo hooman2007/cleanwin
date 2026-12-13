@@ -1,12 +1,13 @@
 import sys
 import os
+import json
 import subprocess
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QTextEdit, QDialog, QAction, QMessageBox,
     QDialogButtonBox, QLineEdit, QCheckBox, QScrollArea, QProgressBar, QGridLayout
 )
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QFont, QCursor, QIcon, QPixmap
 
 # Set up icons directory
@@ -283,11 +284,133 @@ class AboutDialog(QDialog):
         layout.addWidget(btn_box)
         self.setLayout(layout)
 
+class PowerShellWorker(QThread):
+    """Run package discovery or removal without blocking the GUI thread."""
+
+    result_ready = pyqtSignal(bool, object)
+
+    def __init__(self, mode, names, parent=None):
+        super().__init__(parent)
+        self.mode = mode
+        self.names = names
+
+    def _build_script(self):
+        names_json = json.dumps(self.names, ensure_ascii=False)
+        script = """$ErrorActionPreference = 'Stop'
+$names = ConvertFrom-Json @'
+__NAMES_JSON__
+'@
+
+function Test-CleanWinName {
+    param([string]$Value, [string[]]$Names)
+    foreach ($candidate in $Names) {
+        if ($Value -ieq $candidate -or $Value.StartsWith($candidate + '_', [System.StringComparison]::OrdinalIgnoreCase)) {
+            return $true
+        }
+    }
+    return $false
+}
+
+try {
+    $installed = @(Get-AppxPackage -AllUsers | Where-Object {
+        (Test-CleanWinName -Value $_.Name -Names $names) -or
+        (Test-CleanWinName -Value $_.PackageFullName -Names $names)
+    } | Group-Object PackageFullName | ForEach-Object { $_.Group[0] } |
+        Select-Object Name, PackageFullName, PackageUserInformation)
+
+    $provisioned = @(Get-AppxProvisionedPackage -Online | Where-Object {
+        (Test-CleanWinName -Value $_.DisplayName -Names $names) -or
+        (Test-CleanWinName -Value $_.PackageName -Names $names)
+    } | Group-Object PackageName | ForEach-Object { $_.Group[0] } |
+        Select-Object DisplayName, PackageName)
+
+    if ('__MODE__' -eq 'preview') {
+        [pscustomobject]@{ installed = $installed; provisioned = $provisioned } |
+            ConvertTo-Json -Compress -Depth 6
+        exit 0
+    }
+
+    $results = [System.Collections.Generic.List[object]]::new()
+    foreach ($package in $installed) {
+        try {
+            Remove-AppxPackage -Package $package.PackageFullName -AllUsers -ErrorAction Stop
+            $results.Add([pscustomobject]@{
+                scope = 'installed'; package = $package.PackageFullName
+                success = $true; message = ''
+            })
+        }
+        catch {
+            $results.Add([pscustomobject]@{
+                scope = 'installed'; package = $package.PackageFullName
+                success = $false; message = $_.Exception.Message
+            })
+        }
+    }
+
+    foreach ($package in $provisioned) {
+        try {
+            $null = Remove-AppxProvisionedPackage -Online -PackageName $package.PackageName -ErrorAction Stop
+            $results.Add([pscustomobject]@{
+                scope = 'new users'; package = $package.PackageName
+                success = $true; message = ''
+            })
+        }
+        catch {
+            $results.Add([pscustomobject]@{
+                scope = 'new users'; package = $package.PackageName
+                success = $false; message = $_.Exception.Message
+            })
+        }
+    }
+
+    ConvertTo-Json -InputObject @($results.ToArray()) -Compress -Depth 4
+    exit 0
+}
+catch {
+    [Console]::Error.WriteLine($_.Exception.Message)
+    exit 1
+}
+"""
+        return script.replace("__NAMES_JSON__", names_json).replace("__MODE__", self.mode)
+
+    def run(self):
+        try:
+            result = subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", self._build_script()],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=300,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            )
+        except subprocess.TimeoutExpired:
+            self.result_ready.emit(False, "PowerShell operation timed out.")
+            return
+        except OSError as error:
+            self.result_ready.emit(False, str(error))
+            return
+
+        if result.returncode != 0:
+            message = result.stderr.strip() or "PowerShell returned an error."
+            self.result_ready.emit(False, message)
+            return
+
+        try:
+            payload = json.loads(result.stdout.strip() or "null")
+        except json.JSONDecodeError as error:
+            self.result_ready.emit(False, f"Could not read PowerShell output: {error}")
+            return
+
+        self.result_ready.emit(True, payload)
+
+
 class MainWindow(QMainWindow):
     """Main application window for CleanWin."""
     def __init__(self, lang):
         super().__init__()
         self.lang = lang
+        self.selected_programs = set()
+        self._worker = None
         self.setWindowTitle("CleanWin v1.0.1")
         self.setMinimumSize(1200, 900)
         self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "default.png")))
@@ -393,30 +516,35 @@ class MainWindow(QMainWindow):
         help_menu.addAction(guide_action)
 
     def populate_cards(self):
-        """Populate the grid with app cards based on search filter."""
-        # Clear existing cards
-        for widget in self.scroll_content.findChildren(QWidget):
-            widget.deleteLater()
+        """Populate the grid with app cards based on the current search filter."""
+        while self.grid_layout.count():
+            item = self.grid_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
         self.cards.clear()
 
-        # Filter and populate app cards
-        search_text = self.search_input.text().lower()
-        for i, program in enumerate(PROGRAMS):
-            if search_text and search_text not in program["name"].lower():
-                continue
+        search_text = self.search_input.text().strip().casefold()
+        visible_programs = [
+            program for program in PROGRAMS
+            if not search_text or any(
+                search_text in value.casefold()
+                for value in (program["name"], program["desc_en"], program["desc_fa"])
+            )
+        ]
+
+        for visible_index, program in enumerate(visible_programs):
             card = QWidget()
             card.setObjectName("card")
             card_layout = QHBoxLayout(card)
             card_layout.setContentsMargins(8, 8, 8, 8)
             card_layout.setSpacing(8)
 
-            # Program icon
             icon = QLabel()
             icon_path = os.path.join(ICONS_DIR, program["icon"])
             icon.setPixmap(QPixmap(icon_path).scaled(48, 48, Qt.KeepAspectRatio, Qt.SmoothTransformation))
             card_layout.addWidget(icon)
 
-            # Program name and description
             text_layout = QVBoxLayout()
             name_label = QLabel(program["name"])
             name_label.setFont(QFont("Segoe UI", 14, QFont.Bold))
@@ -430,91 +558,171 @@ class MainWindow(QMainWindow):
             text_layout.addWidget(desc_label)
             card_layout.addLayout(text_layout)
 
-            # Checkbox
             checkbox = QCheckBox()
-            checkbox.setProperty("powershell_name", program["powershell_name"])
+            app_name = program["powershell_name"]
+            checkbox.setProperty("powershell_name", app_name)
+            checkbox.setChecked(app_name in self.selected_programs)
+            checkbox.toggled.connect(
+                lambda checked, selected_name=app_name: self._set_program_selected(selected_name, checked)
+            )
             checkbox.setCursor(QCursor(Qt.PointingHandCursor))
             card_layout.addWidget(checkbox, alignment=Qt.AlignRight)
 
-            # Add card to grid layout (3 columns)
-            row = i // 3
-            col = i % 3
-            self.grid_layout.addWidget(card, row, col)
+            self.grid_layout.addWidget(card, visible_index // 3, visible_index % 3)
             self.cards.append(checkbox)
 
-        self.grid_layout.setRowStretch(self.grid_layout.rowCount(), 1)
+        self.grid_layout.setRowStretch((len(visible_programs) + 2) // 3, 1)
+
+    def _set_program_selected(self, app_name, checked):
+        if checked:
+            self.selected_programs.add(app_name)
+        else:
+            self.selected_programs.discard(app_name)
 
     def filter_apps(self):
-        """Filter app cards based on search input."""
+        """Filter app cards by English or Persian labels and descriptions."""
         self.populate_cards()
 
     def select_all(self):
-        """Toggle selection of all app checkboxes."""
-        state = not all(cb.isChecked() for cb in self.cards)
-        for cb in self.cards:
-            cb.setChecked(state)
+        """Toggle selection for the currently visible app cards."""
+        state = not all(checkbox.isChecked() for checkbox in self.cards)
+        for checkbox in self.cards:
+            checkbox.setChecked(state)
+
+    @staticmethod
+    def _as_list(value):
+        if value is None:
+            return []
+        return value if isinstance(value, list) else [value]
+
+    def _start_worker(self, mode, selected):
+        self.remove_btn.setEnabled(False)
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.setVisible(True)
+        self.output.setPlainText(
+            "Checking selected packages..." if mode == "preview" else "Removing selected packages..."
+        )
+        worker = PowerShellWorker(mode, selected, self)
+        self._worker = worker
+        worker.result_ready.connect(
+            lambda success, payload, worker_mode=mode: self._handle_worker_result(worker_mode, success, payload)
+        )
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
 
     def remove_apps(self):
-        """Remove selected apps using PowerShell."""
-        selected = [cb.property("powershell_name") for cb in self.cards if cb.isChecked()]
+        """Preview exact package matches, then remove only after confirmation."""
+        selected = sorted(self.selected_programs)
         if not selected:
             msg = "Please select at least one app." if self.lang == "en" else "لطفاً حداقل یک برنامه را انتخاب کنید."
             QMessageBox.warning(self, "Warning" if self.lang == "en" else "هشدار", msg)
             return
 
-        # Check for admin privileges
         try:
-            subprocess.check_call(['net', 'session'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except subprocess.CalledProcessError:
-            msg = "This action requires admin privileges. Please run the program as administrator." if self.lang == "en" else "این عملیات نیاز به دسترسی ادمین دارد. لطفاً برنامه را با دسترسی ادمین اجرا کنید."
+            subprocess.check_call(
+                ["net", "session"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10
+            )
+        except (OSError, subprocess.SubprocessError):
+            msg = (
+                "This action requires administrator privileges. Please run CleanWin as administrator."
+                if self.lang == "en"
+                else "این عملیات به دسترسی مدیر نیاز دارد. لطفاً CleanWin را با دسترسی مدیر اجرا کنید."
+            )
             QMessageBox.critical(self, "Error" if self.lang == "en" else "خطا", msg)
             return
 
-        self.progress_bar.setVisible(True)
-        self.progress_bar.setMaximum(len(selected))
-        output = []
+        self._start_worker("preview", selected)
 
-        # Remove apps using PowerShell
-        for i, app in enumerate(selected):
-            # Remove installed package
-            cmd = f'Get-AppxPackage -AllUsers *{app}* | Remove-AppxPackage -ErrorAction SilentlyContinue'
-            try:
-                result = subprocess.run(
-                    ['powershell', '-Command', cmd],
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    creationflags=subprocess.CREATE_NO_WINDOW
-                )
-                output.append(f"<span style='color: #2e7d32'>{app}: Removed successfully</span>" if self.lang == "en" else
-                              f"<span style='color: #2e7d32'>{app}: با موفقیت حذف شد</span>")
-            except subprocess.CalledProcessError as e:
-                error_msg = e.stderr.strip() or "Unknown error"
-                output.append(f"<span style='color: #d32f2f'>{app}: Failed to remove - {error_msg}</span>" if self.lang == "en" else
-                              f"<span style='color: #d32f2f'>{app}: خطا در حذف - {error_msg}</span>")
-
-            # Remove provisioned package
-            cmd_provisioned = f'Get-AppxProvisionedPackage -Online | Where-Object {{$_.PackageName -like "*{app}*"}} | Remove-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue'
-            try:
-                result = subprocess.run(
-                    ['powershell', '-Command', cmd_provisioned],
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                    creationflags=subprocess.CREATE_NO_WINDOW
-                )
-                output.append(f"<span style='color: #2e7d32'>{app}: Provisioned package removed</span>" if self.lang == "en" else
-                              f"<span style='color: #2e7d32'>{app}: پکیج پروویژن‌شده حذف شد</span>")
-            except subprocess.CalledProcessError as e:
-                error_msg = e.stderr.strip() or "Unknown error"
-                output.append(f"<span style='color: #d32f2f'>{app}: Failed to remove provisioned package - {error_msg}</span>" if self.lang == "en" else
-                              f"<span style='color: #d32f2f'>{app}: خطا در حذف پکیج پروویژن‌شده - {error_msg}</span>")
-
-            self.progress_bar.setValue(i + 1)
-            QApplication.processEvents()
-
-        self.output.setHtml("<br>".join(output))
+    def _handle_worker_result(self, mode, success, payload):
         self.progress_bar.setVisible(False)
+        self.progress_bar.setRange(0, 100)
+        self.remove_btn.setEnabled(True)
+        self._worker = None
+
+        if not success:
+            self.output.setPlainText(str(payload))
+            QMessageBox.critical(
+                self,
+                "Error" if self.lang == "en" else "خطا",
+                str(payload)
+            )
+            return
+
+        if mode == "preview":
+            self._confirm_removal(payload)
+        else:
+            self._show_removal_results(payload)
+
+    def _confirm_removal(self, payload):
+        payload = payload or {}
+        installed = self._as_list(payload.get("installed"))
+        provisioned = self._as_list(payload.get("provisioned"))
+        if not installed and not provisioned:
+            message = (
+                "No exact package matches were found. Nothing was removed."
+                if self.lang == "en"
+                else "بسته‌ای با نام دقیق پیدا نشد؛ چیزی حذف نشد."
+            )
+            self.output.setPlainText(message)
+            QMessageBox.information(self, "CleanWin" if self.lang == "en" else "کلین‌وین", message)
+            return
+
+        details = []
+        details.extend(f"Installed for user accounts: {item['PackageFullName']}" for item in installed)
+        details.extend(f"Provisioned for new accounts: {item['PackageName']}" for item in provisioned)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle("Confirm app removal" if self.lang == "en" else "تأیید حذف برنامه‌ها")
+        box.setText(
+            "The exact package matches below will be removed. This can affect all user accounts."
+            if self.lang == "en"
+            else "بسته‌های دقیق زیر حذف می‌شوند و این کار می‌تواند روی همهٔ حساب‌های کاربری اثر بگذارد."
+        )
+        box.setInformativeText(
+            "Provisioned packages will no longer be installed for new user accounts. Continue?"
+            if self.lang == "en"
+            else "بسته‌های آماده‌سازی‌شده برای حساب‌های جدید نصب نخواهند شد. ادامه می‌دهید؟"
+        )
+        box.setDetailedText("\n".join(details))
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        box.setDefaultButton(QMessageBox.No)
+        if box.exec() != QMessageBox.Yes:
+            self.output.setPlainText(
+                "Removal cancelled." if self.lang == "en" else "حذف لغو شد."
+            )
+            return
+
+        self._start_worker("remove", self.selected_programs.copy())
+
+    def _show_removal_results(self, payload):
+        results = self._as_list(payload)
+        if not results:
+            message = "No packages were removed." if self.lang == "en" else "بسته‌ای حذف نشد."
+            self.output.setPlainText(message)
+            return
+
+        lines = []
+        failed = 0
+        for result in results:
+            if result.get("success"):
+                status = "Removed" if self.lang == "en" else "حذف شد"
+            else:
+                status = "FAILED" if self.lang == "en" else "خطا"
+                failed += 1
+            line = f"{status} [{result.get('scope', '')}]: {result.get('package', '')}"
+            if result.get("message"):
+                line += f" — {result['message']}"
+            lines.append(line)
+        self.output.setPlainText("\n".join(lines))
+        if failed:
+            QMessageBox.warning(
+                self,
+                "Some packages could not be removed" if self.lang == "en" else "حذف برخی بسته‌ها ناموفق بود",
+                f"{failed} package(s) failed." if self.lang == "en" else f"حذف {failed} بسته ناموفق بود."
+            )
 
     def show_about(self):
         """Show the About dialog."""
