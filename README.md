@@ -1,85 +1,129 @@
-# 🧹 CleanWin
+# CleanWin
 
-**CleanWin** is a modern, bilingual Windows utility that allows users to safely remove unwanted built-in apps (like Xbox, Cortana, and OneDrive) with a clean and intuitive interface.
+A bilingual (English/Persian) Windows utility for reviewing and removing selected Windows AppX packages.
 
-> ✨ No coding required. Just launch, select, and clean your Windows system.
+[English](#english) · [فارسی](#فارسی) · [Latest release](https://github.com/hooman2007/cleanwin/releases)
 
-## 🚀 Features
+## English
 
-- ✅ Remove pre-installed Windows apps (e.g., Xbox, Cortana, OneDrive)
-- 🎨 3-column grid layout with 28 custom app icons (48x48 pixels)
-- 🌐 Bilingual interface (English & Persian) with RTL support
-- 🔍 Search functionality to filter apps
-- ⚡ Lazy loading for faster UI performance
-- 🔐 Requires admin privileges for app removal
+### What CleanWin does
 
-## 📸 Screenshots
+CleanWin provides a graphical way to review a curated list of built-in Windows apps and remove matching AppX packages. It is built with Python and PyQt5.
 
-### Main Window (English)
-![Main Window (English)](screenshots/main_window.png)
+CleanWin manages AppX packages only. It does not uninstall traditional Win32 desktop applications.
 
-### About Dialog
-![About Dialog](screenshots/about_dialog.png)
+### Important: removal scope
 
-## 🖥️ Installation
+Removing apps requires administrator privileges. Before removal, CleanWin searches for exact configured package identities, shows the package matches, and asks for confirmation.
 
-### 🧰 Prerequisites
+- Installed packages are removed for all user accounts on the computer.
+- Provisioned packages are removed from the running Windows image, so they will not be installed for newly created accounts.
+- Provisioned-package removal does not itself remove an app from existing accounts.
+- Package names vary between Windows editions and versions. If no exact match is found, CleanWin reports that nothing was removed.
 
-- Windows 10 or 11 (64-bit)
-- For development: Python 3.13+ and PyQt5 (`pip install PyQt5==5.15.10`)
+Review the package list before confirming. Removing Windows packages may affect other users or system features.
 
-### 📦 Run from Source
+### Features
 
+- 28 curated app entries with icons and English/Persian descriptions
+- English and Persian interface with right-to-left layout support
+- Search by app name or description in either language
+- Preview of the exact package matches before removal
+- Per-package success and error reporting
+- Background package processing so the interface remains responsive
 
+### Screenshots
+
+**Main window**
+
+![CleanWin main window](screenshots/main_window.png)
+
+**About dialog**
+
+![CleanWin about dialog](screenshots/about_dialog.png)
+
+### Requirements
+
+- Windows 10 or Windows 11, 64-bit
+- Python 3.13 or newer for development
+- PyQt5 5.15.10
+
+### Run from source
+
+```powershell
 git clone https://github.com/hooman2007/cleanwin.git
-
 cd cleanwin
+py -m pip install PyQt5==5.15.10
+py cleanwin.py
+```
 
-pip install PyQt5==5.15.10
+The interface can be opened normally. Run CleanWin as administrator when you want to remove packages.
 
-python cleanwin.py
+### Download the published release
 
-📁 Download
-Download the standalone executable from the Releases page.
+Download [CleanWin_v1.0.1.zip](https://github.com/hooman2007/cleanwin/releases/tag/v1.0.1), extract it, then run `CleanWinApp.exe` as administrator to remove packages.
 
-Run CleanWin_v1.0.1.exe⚠️ Requires admin privileges
+> **Release note:** The published v1.0.1 executable predates the latest source changes on the `main` branch. It does not include the current package-preview and removal safeguards. Do not use that binary for package removal; build from the current source or wait for a new release.
 
-🛠️ Building Executable
-To build the EXE using PyInstaller:
-pip install PyInstaller
-pyinstaller --noconfirm --onefile --windowed ^
-  --upx-dir "C:\Program Files\UPX" ^
-  --upx-exclude "vcruntime140.dll" ^
-  --icon="icons/default.png" ^
-  --add-data "icons;icons" ^
-  --version-file "version.txt" ^
-  --name CleanWinApp cleanwin.py
+### Build an executable from the current source
 
+```powershell
+py -m pip install PyInstaller
+py -m PyInstaller --noconfirm --onefile --windowed --icon "icons/default.png" --add-data "icons;icons" --version-file "Version.txt" --name "CleanWinApp" cleanwin.py
+```
 
-💡 Replace C:\Program Files\UPX with the path to your UPX installation directory.
+The executable is created at `dist/CleanWinApp.exe`.
 
-🧪 Usage
+### Repository structure
 
-Select a language (English or Persian) at launch
-Choose apps to remove by checking the boxes
-Click "Remove Selected Apps" (requires admin privileges)
-Restart your PC to apply changes
+```text
+cleanwin.py              Application source
+Version.txt              Windows executable version metadata
+icons/                   App and interface icons
+screenshots/             README screenshots
+README.md                Project documentation
+LICENSE                  MIT license
+```
 
-🤝 Contributing
-Contributions are welcome! Feel free to open issues or submit pull requests on GitHub.
+### Contributing
 
-Fork the repository
-Create a feature branch (git checkout -b feature/your-feature)
-Commit your changes (git commit -m "Add your feature")
-Push to the branch (git push origin feature/your-feature)
-Open a pull request
+Issues and pull requests are welcome. For a change, include a short description of the behavior changed and the Windows/Python versions you used.
 
-📄 License
-This project is licensed under the MIT License.
-👨‍💻 Author
-Hooman Moezzi Azimi
-📧 moezzi.hooman@gmail.com
-🌐 https://hoomanmoezzi.ir
-© 2025 Hooman Moezzi Azimi
+### License
 
-Enjoy a clean, fast, and bloat-free Windows experience with CleanWin!
+This project is released under the [MIT License](LICENSE).
+
+## فارسی
+
+### معرفی
+
+CleanWin یک برنامهٔ ویندوزی با رابط فارسی و انگلیسی است که بسته‌های AppX مربوط به تعدادی از برنامه‌های داخلی ویندوز را پیدا می‌کند و امکان حذف آن‌ها را می‌دهد. برنامه با Python و PyQt5 ساخته شده است. برنامه‌های دسکتاپ معمولی Win32 را حذف نمی‌کند.
+
+### نکات مهم پیش از حذف
+
+- حذف بسته‌ها به اجرای برنامه با دسترسی مدیر نیاز دارد.
+- پیش از حذف، نام دقیق بسته‌های پیدا‌شده نمایش داده می‌شود و تأیید کاربر گرفته می‌شود.
+- بسته‌های نصب‌شده برای همهٔ حساب‌های کاربری رایانه حذف می‌شوند.
+- بسته‌های Provisioned از تصویر فعال ویندوز حذف می‌شوند تا برای حساب‌های جدید نصب نشوند؛ این کار به‌تنهایی برنامه را از حساب‌های موجود حذف نمی‌کند.
+- نام بسته‌ها در نسخه‌های مختلف ویندوز ممکن است فرق کند. اگر تطبیق دقیق پیدا نشود، برنامه اعلام می‌کند چیزی حذف نشده است.
+
+فهرست بسته‌ها را پیش از تأیید بررسی کنید؛ حذف بعضی برنامه‌های ویندوز ممکن است روی کاربران دیگر یا قابلیت‌های سیستم اثر بگذارد.
+
+### اجرا از سورس
+
+```powershell
+git clone https://github.com/hooman2007/cleanwin.git
+cd cleanwin
+py -m pip install PyQt5==5.15.10
+py cleanwin.py
+```
+
+برای حذف بسته‌ها، CleanWin را با دسترسی مدیر اجرا کنید.
+
+### نسخهٔ منتشرشده
+
+فایل [CleanWin_v1.0.1.zip](https://github.com/hooman2007/cleanwin/releases/tag/v1.0.1) شامل نسخهٔ اجرایی قدیمی است و اصلاحات ایمنی فعلی شاخهٔ `main` را ندارد. فعلاً برای حذف برنامه‌ها از آن فایل استفاده نکنید؛ از سورس فعلی خروجی بسازید یا منتظر انتشار نسخهٔ جدید بمانید.
+
+### مجوز
+
+این پروژه تحت مجوز [MIT](LICENSE) منتشر شده است.
