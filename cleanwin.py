@@ -797,58 +797,109 @@ class FullMainWindow(UnifiedMainWindow):
 
         self.dashboard_page = QWidget()
         dash = QVBoxLayout(self.dashboard_page)
-        dash.setContentsMargins(0, 8, 0, 0)
-        dash.setSpacing(16)
-        hero = QFrame()
-        hero.setObjectName("surface")
-        hero_layout = QVBoxLayout(hero)
-        hero_layout.setContentsMargins(22, 20, 22, 20)
+        dash.setContentsMargins(0, 4, 0, 0)
+        dash.setSpacing(12)
+
         self.hero_title = QLabel()
-        self.hero_title.setStyleSheet("font-size: 18px; font-weight: 650; color: #111827;")
+        self.hero_title.setStyleSheet("font-size: 17px; font-weight: 650; color: #172033;")
         self.hero_description = QLabel()
         self.hero_description.setWordWrap(True)
         self.hero_description.setStyleSheet("color: #6b7280;")
-        hero_layout.addWidget(self.hero_title)
-        hero_layout.addWidget(self.hero_description)
-        dash.addWidget(hero)
+        dash.addWidget(self.hero_title)
+        dash.addWidget(self.hero_description)
 
-        metrics = QGridLayout()
-        metrics.setSpacing(12)
+        summary = QFrame()
+        summary.setObjectName("surface")
+        summary_layout = QHBoxLayout(summary)
+        summary_layout.setContentsMargins(16, 11, 16, 11)
+        summary_layout.setSpacing(18)
         self.metric_values = {}
         for index, key in enumerate(("total", "appx_count", "desktop_count")):
-            card = QFrame()
-            card.setObjectName("surface")
-            card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(18, 15, 18, 15)
+            metric = QVBoxLayout()
             value = QLabel("—")
             value.setObjectName("metricValue")
             title = QLabel()
             title.setObjectName("metricTitle")
             self.metric_values[key] = (value, title)
-            card_layout.addWidget(value)
-            card_layout.addWidget(title)
-            metrics.addWidget(card, 0, index)
-        dash.addLayout(metrics)
+            metric.addWidget(value)
+            metric.addWidget(title)
+            summary_layout.addLayout(metric, 1)
+            if index < 2:
+                divider = QFrame()
+                divider.setFrameShape(QFrame.VLine)
+                divider.setStyleSheet("color: #e5e9ef;")
+                summary_layout.addWidget(divider)
+        dash.addWidget(summary)
 
-        quick = QFrame()
-        quick.setObjectName("surface")
-        quick_layout = QVBoxLayout(quick)
-        quick_layout.setContentsMargins(18, 16, 18, 16)
-        self.quick_title = QLabel()
-        self.quick_title.setStyleSheet("font-weight: 650; color: #111827;")
-        quick_layout.addWidget(self.quick_title)
-        quick_row = QHBoxLayout()
-        self.quick_appx = QPushButton()
-        self.quick_desktop = QPushButton()
-        self.quick_all = QPushButton()
-        self.quick_appx.clicked.connect(lambda: self._show_section("appx"))
-        self.quick_desktop.clicked.connect(lambda: self._show_section("desktop"))
-        self.quick_all.clicked.connect(lambda: self._show_section("apps"))
-        for button in (self.quick_appx, self.quick_desktop, self.quick_all):
-            button.setMinimumHeight(40)
-            quick_row.addWidget(button)
-        quick_layout.addLayout(quick_row)
-        dash.addWidget(quick)
+        self.manage_title = QLabel()
+        self.manage_title.setStyleSheet("font-size: 16px; font-weight: 650; color: #172033;")
+        dash.addWidget(self.manage_title)
+        cards_grid = QGridLayout()
+        cards_grid.setHorizontalSpacing(12)
+        cards_grid.setVerticalSpacing(10)
+        dash.addLayout(cards_grid)
+
+        card_specs = [
+            ("built_in_card", "cleanup", 0, 0),
+            ("installed_card", "apps", 0, 1),
+            ("startup_card", "startup", 1, 0),
+            ("cleanup_card", "storage", 1, 1),
+            ("tools_card", "tools", 2, 0),
+            ("settings_card", "settings", 2, 1),
+        ]
+        self.dashboard_cards = {}
+        for key, target, row_index, col_index in card_specs:
+            card = QFrame()
+            card.setObjectName("surface")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(14, 11, 14, 11)
+            card_layout.setSpacing(5)
+            title = QLabel()
+            title.setStyleSheet("font-weight: 650; color: #172033;")
+            description = QLabel()
+            description.setWordWrap(True)
+            description.setStyleSheet("color: #6b7280; font-size: 11px;")
+            action = QPushButton()
+            action.setMinimumHeight(30)
+            action.setStyleSheet("QPushButton { background: #f3f6fb; color: #1d5eae; border: 1px solid #dfe7f2; border-radius: 6px; padding: 5px 10px; text-align: left; } QPushButton:hover { background: #eaf1fa; }")
+            action.clicked.connect(lambda checked=False, section=target: self._show_section(section))
+            card_layout.addWidget(title)
+            card_layout.addWidget(description, 1)
+            card_layout.addWidget(action, 0, Qt.AlignLeft)
+            cards_grid.addWidget(card, row_index, col_index)
+            self.dashboard_cards[key] = (title, description, action)
+
+        lower = QGridLayout()
+        lower.setHorizontalSpacing(12)
+        self.about_card_title = QLabel()
+        self.about_card_title.setStyleSheet("font-weight: 650; color: #172033;")
+        self.about_card_description = QLabel()
+        self.about_card_description.setWordWrap(True)
+        self.about_card_description.setStyleSheet("color: #6b7280; font-size: 11px;")
+        about_card = QFrame()
+        about_card.setObjectName("surface")
+        about_layout = QVBoxLayout(about_card)
+        about_layout.setContentsMargins(14, 11, 14, 11)
+        about_layout.addWidget(self.about_card_title)
+        about_layout.addWidget(self.about_card_description)
+        self.about_card_button = QPushButton()
+        self.about_card_button.setStyleSheet("QPushButton { background: transparent; color: #1d5eae; border: 0; padding: 2px 0; text-align: left; }")
+        self.about_card_button.clicked.connect(lambda: self._show_section("about"))
+        about_layout.addWidget(self.about_card_button)
+        safe_card = QFrame()
+        safe_card.setObjectName("surface")
+        safe_layout = QVBoxLayout(safe_card)
+        safe_layout.setContentsMargins(14, 11, 14, 11)
+        self.safe_card_title = QLabel()
+        self.safe_card_title.setStyleSheet("font-weight: 650; color: #172033;")
+        self.safe_card_description = QLabel()
+        self.safe_card_description.setWordWrap(True)
+        self.safe_card_description.setStyleSheet("color: #6b7280; font-size: 11px;")
+        safe_layout.addWidget(self.safe_card_title)
+        safe_layout.addWidget(self.safe_card_description)
+        lower.addWidget(about_card, 0, 0)
+        lower.addWidget(safe_card, 0, 1)
+        dash.addLayout(lower)
         dash.addStretch()
         self.pages.addWidget(self.dashboard_page)
 
@@ -1086,6 +1137,25 @@ class FullMainWindow(UnifiedMainWindow):
             "settings_menu": ("Settings", "تنظیمات"),
             "about_menu": ("About", "درباره"),
             "overview_sub": ("Your installed applications, organized in one place.", "برنامه‌های نصب‌شده را یک‌جا ببینید و مدیریت کنید."),
+            "manage_title": ("Manage your apps", "مدیریت برنامه‌ها"),
+            "built_in_card": ("Built-in Apps", "برنامه‌های داخلی ویندوز"),
+            "built_in_card_desc": ("Review the curated Windows app list and preview exact matches before removal.", "فهرست برنامه‌های منتخب ویندوز را بررسی و پیش از حذف تطبیق دقیق بسته‌ها را ببینید."),
+            "installed_card": ("Installed Apps", "برنامه‌های نصب‌شده"),
+            "installed_card_desc": ("Search and manage installed AppX and desktop applications in one list.", "برنامه‌های AppX و دسکتاپ را در یک فهرست جستجو و مدیریت کنید."),
+            "startup_card": ("Startup", "برنامه‌های شروع ویندوز"),
+            "startup_card_desc": ("Review apps that launch when Windows starts using Windows settings.", "برنامه‌های آغاز به کار را از تنظیمات ویندوز بررسی کنید."),
+            "cleanup_card": ("Cleanup", "پاک‌سازی"),
+            "cleanup_card_desc": ("Review storage categories and run Windows cleanup tools.", "دسته‌های فضای ذخیره‌سازی را بررسی و ابزار پاک‌سازی ویندوز را اجرا کنید."),
+            "tools_card": ("Tools", "ابزارها"),
+            "tools_card_desc": ("Open useful Windows utilities and maintenance settings.", "ابزارهای کاربردی ویندوز و تنظیمات نگهداری را باز کنید."),
+            "settings_card": ("Settings", "تنظیمات"),
+            "settings_card_desc": ("Choose language and default AppX removal scope.", "زبان و محدودهٔ پیش‌فرض حذف AppX را انتخاب کنید."),
+            "open_section": ("Open section", "باز کردن بخش"),
+            "about_card_title": ("About CleanWin", "دربارهٔ CleanWin"),
+            "about_card_description": ("Developer: Hooman Moezzi Azimi", "توسعه‌دهنده: Hooman Moezzi Azimi"),
+            "about_card_action": ("About and contact", "اطلاعات و راه‌های تماس"),
+            "safe_card_title": ("Safe actions", "حذف ایمن"),
+            "safe_card_description": ("Review exact package matches and confirm before removing apps. Windows cleanup tools let you review their own choices.", "پیش از حذف برنامه‌ها، تطبیق دقیق بسته‌ها را بررسی و تأیید کنید. ابزارهای پاک‌سازی ویندوز نیز گزینه‌های خود را پیش از اجرا نمایش می‌دهند."),
             "hero_title": ("Your Windows apps", "برنامه‌های ویندوز شما"),
             "hero_desc": ("Review installed Store and desktop apps. Choose a section to search, inspect, or uninstall an application.", "برنامه‌های فروشگاه و دسکتاپ را بررسی کنید. برای جستجو، مشاهده یا حذف یک برنامه، بخش مربوط را انتخاب کنید."),
             "total": ("All installed apps", "همهٔ برنامه‌های نصب‌شده"),
@@ -1328,10 +1398,16 @@ class FullMainWindow(UnifiedMainWindow):
         self.metric_values["total"][1].setText(self._t("total"))
         self.metric_values["appx_count"][1].setText(self._t("appx_count"))
         self.metric_values["desktop_count"][1].setText(self._t("desktop_count"))
-        self.quick_title.setText(self._t("quick_title"))
-        self.quick_appx.setText(self._t("quick_appx"))
-        self.quick_desktop.setText(self._t("quick_desktop"))
-        self.quick_all.setText(self._t("quick_all"))
+        self.manage_title.setText(self._t("manage_title"))
+        for key, (title, description, action) in self.dashboard_cards.items():
+            title.setText(self._t(key))
+            description.setText(self._t(key + "_desc"))
+            action.setText(self._t("open_section"))
+        self.about_card_title.setText(self._t("about_card_title"))
+        self.about_card_description.setText(self._t("about_card_description"))
+        self.about_card_button.setText(self._t("about_card_action"))
+        self.safe_card_title.setText(self._t("safe_card_title"))
+        self.safe_card_description.setText(self._t("safe_card_description"))
         self.language_title.setText(self._t("language_title"))
         self.settings_scope_title.setText(self._t("scope_setting_title"))
         self.settings_scope_note.setText(self._t("scope_setting_note"))
