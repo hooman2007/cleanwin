@@ -9,6 +9,7 @@ from PyQt5.QtWidgets import (
 )
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QFont, QCursor, QIcon, QPixmap
+from desktop_apps import DesktopAppsDialog
 
 # Set up icons directory
 if getattr(sys, 'frozen', False):
@@ -464,12 +465,21 @@ class MainWindow(QMainWindow):
         main_layout.addLayout(search_layout)
 
         # Apps label
-        label_text = "Select programs to remove:" if self.lang == "en" else "برنامه‌های مورد نظر برای حذف را انتخاب کنید:"
+        heading_row = QHBoxLayout()
+        label_text = "Built-in Windows apps (AppX):" if self.lang == "en" else "برنامه‌های داخلی ویندوز (AppX):"
         label = QLabel(label_text)
-        label.setFont(QFont("Segoe UI", 16, QFont.Bold))
+        label.setFont(QFont("Segoe UI", 15, QFont.Bold))
         if self.lang == "fa":
             label.setAlignment(Qt.AlignRight)
-        main_layout.addWidget(label)
+        heading_row.addWidget(label)
+        heading_row.addStretch()
+        desktop_apps_button = QPushButton(
+            "Manage desktop apps…" if self.lang == "en" else "مدیریت برنامه‌های دسکتاپ…"
+        )
+        desktop_apps_button.clicked.connect(self.show_desktop_apps)
+        desktop_apps_button.setCursor(QCursor(Qt.PointingHandCursor))
+        heading_row.addWidget(desktop_apps_button)
+        main_layout.addLayout(heading_row)
 
         # Scroll area for app cards
         self.scroll = QScrollArea()
@@ -752,6 +762,11 @@ class MainWindow(QMainWindow):
                 "Some packages could not be removed" if self.lang == "en" else "حذف برخی بسته‌ها ناموفق بود",
                 f"{failed} package(s) failed." if self.lang == "en" else f"حذف {failed} بسته ناموفق بود."
             )
+
+    def show_desktop_apps(self):
+        """Open the inventory of traditional Windows desktop applications."""
+        dialog = DesktopAppsDialog(self.lang, self)
+        dialog.exec()
 
     def show_about(self):
         """Show the About dialog."""
