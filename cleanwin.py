@@ -5,11 +5,12 @@ import subprocess
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QTextEdit, QDialog, QAction, QMessageBox,
-    QDialogButtonBox, QLineEdit, QCheckBox, QScrollArea, QProgressBar, QGridLayout
+    QDialogButtonBox, QLineEdit, QCheckBox, QScrollArea, QProgressBar, QGridLayout,
+    QComboBox, QTableWidget, QTableWidgetItem, QHeaderView
 )
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QFont, QCursor, QIcon, QPixmap
-from desktop_apps import AppxAppsDialog, DesktopAppsDialog
+from desktop_apps import _AppxTask, _PowerShellTask
 
 # Set up icons directory
 if getattr(sys, 'frozen', False):
@@ -819,16 +820,468 @@ class MainWindow(QMainWindow):
         dlg.setLayout(layout)
         dlg.exec()
 
+class UnifiedMainWindow(QMainWindow):
+    """Single-window inventory and removal UI for AppX and desktop applications."""
+
+    def __init__(self, lang="en"):
+        super().__init__()
+        self.lang = lang
+        self._apps = []
+        self._active_tasks = []
+        self._scan_pending = 0
+        self._programs_by_package = {item["powershell_name"].casefold(): item for item in PROGRAMS}
+        self.setWindowTitle("CleanWin 2.0.1")
+        self.setMinimumSize(840, 580)
+        self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "default.png")))
+        self.setStyleSheet(STYLESHEET + """
+            QMainWindow { background: #f5f6f8; }
+            QLabel { color: #20242b; font-size: 13px; padding: 2px; }
+            QLineEdit, QComboBox {
+                background: #ffffff; color: #20242b; border: 1px solid #d5d9df;
+                border-radius: 6px; padding: 7px 10px; min-height: 20px;
+            }
+            QPushButton {
+                background: #2563eb; color: #ffffff; border: none; border-radius: 6px;
+                padding: 8px 14px; font-size: 13px; font-weight: 600;
+            }
+            QPushButton:hover { background: #1d4ed8; }
+            QPushButton:disabled { background: #cbd5e1; color: #f8fafc; }
+            QTableWidget {
+                background: #ffffff; alternate-background-color: #f8fafc;
+                color: #20242b; border: 1px solid #e1e4e8; border-radius: 8px;
+                gridline-color: #edf0f3; selection-background-color: #e7efff;
+                selection-color: #111827;
+            }
+            QHeaderView::section {
+                background: #f1f3f5; color: #56606b; border: none;
+                border-bottom: 1px solid #e1e4e8; padding: 9px; font-weight: 600;
+            }
+            QProgressBar { border: none; background: transparent; max-height: 5px; }
+            QProgressBar::chunk { background: #2563eb; border-radius: 2px; }
+        """)
+        self._build_ui()
+        self._apply_language()
+        self.refresh_inventory()
+
+    def _build_ui(self):
+        central = QWidget()
+        self.setCentralWidget(central)
+        self.main_layout = QVBoxLayout(central)
+        self.main_layout.setContentsMargins(20, 16, 20, 14)
+        self.main_layout.setSpacing(10)
+
+        header = QHBoxLayout()
+        icon = QLabel()
+        icon.setPixmap(QPixmap(os.path.join(ICONS_DIR, "default.png")).scaled(
+            34, 34, Qt.KeepAspectRatio, Qt.SmoothTransformation
+        ))
+        header.addWidget(icon)
+        title_stack = QVBoxLayout()
+        self.title_label = QLabel("CleanWin 2.0.1")
+        self.title_label.setStyleSheet("font-size: 19px; font-weight: 700;")
+        self.subtitle_label = QLabel()
+        self.subtitle_label.setStyleSheet("color: #6b7280;")
+        title_stack.addWidget(self.title_label)
+        title_stack.addWidget(self.subtitle_label)
+        header.addLayout(title_stack)
+        header.addStretch()
+        self.language_combo = QComboBox()
+        self.language_combo.addItem("English", "en")
+        self.language_combo.addItem("فارسی", "fa")
+        self.language_combo.setCurrentIndex(0 if self.lang == "en" else 1)
+        self.language_combo.currentIndexChanged.connect(self._language_changed)
+        header.addWidget(self.language_combo)
+        self.main_layout.addLayout(header)
+
+        toolbar = QHBoxLayout()
+        self.search_input = QLineEdit()
+        self.search_input.textChanged.connect(self._populate_table)
+        toolbar.addWidget(self.search_input, 1)
+        self.type_filter = QComboBox()
+        self.type_filter.addItem("", "all")
+        self.type_filter.addItem("", "appx")
+        self.type_filter.addItem("", "desktop")
+        self.type_filter.currentIndexChanged.connect(self._populate_table)
+        toolbar.addWidget(self.type_filter)
+        self.refresh_button = QPushButton()
+        self.refresh_button.setCursor(QCursor(Qt.PointingHandCursor))
+        self.refresh_button.clicked.connect(self.refresh_inventory)
+        toolbar.addWidget(self.refresh_button)
+        self.main_layout.addLayout(toolbar)
+
+        self.scope_row = QHBoxLayout()
+        self.scope_label = QLabel()
+        self.scope_combo = QComboBox()
+        self.scope_combo.addItem("", "current")
+        self.scope_combo.addItem("", "all")
+        self.scope_combo.currentIndexChanged.connect(self._update_action)
+        self.scope_row.addWidget(self.scope_label)
+        self.scope_row.addWidget(self.scope_combo)
+        self.scope_row.addStretch()
+        self.main_layout.addLayout(self.scope_row)
+        self.scope_label.hide()
+        self.scope_combo.hide()
+
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["", "", "", "", ""])
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
+        header_view = self.table.horizontalHeader()
+        header_view.setSectionResizeMode(0, QHeaderView.Stretch)
+        for column in range(1, 5):
+            header_view.setSectionResizeMode(column, QHeaderView.ResizeToContents)
+        self.table.itemSelectionChanged.connect(self._update_action)
+        self.main_layout.addWidget(self.table, 1)
+
+        footer = QHBoxLayout()
+        self.status_label = QLabel()
+        footer.addWidget(self.status_label, 1)
+        self.remove_button = QPushButton()
+        self.remove_button.setEnabled(False)
+        self.remove_button.setCursor(QCursor(Qt.PointingHandCursor))
+        self.remove_button.clicked.connect(self.remove_selected)
+        footer.addWidget(self.remove_button)
+        self.main_layout.addLayout(footer)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.hide()
+        self.main_layout.addWidget(self.progress_bar)
+
+    def _t(self, key):
+        strings = {
+            "subtitle": ("Manage Windows apps in one place", "مدیریت برنامه‌های ویندوز در یک صفحه"),
+            "search": ("Search apps, publishers, or packages…", "جستجو در نام برنامه، ناشر یا بسته…"),
+            "all": ("All apps", "همهٔ برنامه‌ها"),
+            "appx": ("AppX / Store", "AppX / فروشگاه"),
+            "desktop": ("Desktop apps", "برنامه‌های دسکتاپ"),
+            "refresh": ("Refresh", "بازخوانی"),
+            "scope": ("AppX removal scope:", "محدودهٔ حذف AppX:"),
+            "current": ("This account only", "فقط این حساب"),
+            "all_accounts": ("All accounts + new profiles", "همهٔ حساب‌ها و پروفایل‌های جدید"),
+            "remove": ("Remove selected app", "حذف برنامهٔ انتخاب‌شده"),
+            "uninstall": ("Uninstall selected app", "حذف برنامهٔ انتخاب‌شده"),
+            "name": ("Application", "برنامه"),
+            "type": ("Type", "نوع"),
+            "version": ("Version", "نسخه"),
+            "publisher": ("Publisher", "ناشر"),
+            "installed_for": ("Installed for", "نصب‌شده برای"),
+            "loading": ("Scanning installed apps…", "در حال بررسی برنامه‌های نصب‌شده…"),
+            "found": ("{count} apps found", "{count} برنامه پیدا شد"),
+            "empty": ("No apps match this filter.", "برنامه‌ای با این فیلتر پیدا نشد."),
+            "appx_type": ("AppX / Store", "AppX / فروشگاه"),
+            "desktop_type": ("Desktop", "دسکتاپ"),
+            "this_user": ("This account", "این حساب"),
+            "all_users": ("All users", "همهٔ کاربران"),
+            "not_removable": ("Windows does not provide a registered uninstaller for this app. Use Windows Settings.", "برای این برنامه حذف‌کنندهٔ ثبت‌شده‌ای نیست؛ از تنظیمات ویندوز استفاده کنید."),
+            "confirm_appx": ("Remove {name} from this Windows account?\n\nOther accounts and new user profiles will not be changed.", "برنامهٔ «{name}» از این حساب ویندوز حذف شود؟\n\nحساب‌های دیگر و پروفایل‌های جدید تغییری نمی‌کنند."),
+            "confirm_desktop": ("Launch the registered uninstaller for {name}?\n\nThe uninstaller may ask for confirmation or administrator access.", "حذف‌کنندهٔ ثبت‌شدهٔ «{name}» اجرا شود؟\n\nممکن است حذف‌کننده تأیید یا دسترسی مدیر بخواهد."),
+            "confirm_all": ("Review the exact package matches for {name}. Continue with removal from all accounts and the active Windows image?", "تطبیق دقیق بسته‌های «{name}» را بررسی کنید. حذف از همهٔ حساب‌ها و تصویر فعال ویندوز ادامه پیدا کند؟"),
+            "admin": ("All-account AppX removal requires administrator access. Restart CleanWin as administrator.", "حذف AppX از همهٔ حساب‌ها به دسترسی مدیر نیاز دارد. CleanWin را با دسترسی مدیر اجرا کنید."),
+            "nothing": ("No exact package matches were found. Nothing was removed.", "بستهٔ دقیقی پیدا نشد؛ چیزی حذف نشد."),
+            "removed": ("Removal completed.", "حذف انجام شد."),
+            "restart": ("Removal completed. Windows may need to restart.", "حذف انجام شد؛ ممکن است ویندوز به راه‌اندازی مجدد نیاز داشته باشد."),
+            "failed": ("The app could not be removed.", "حذف برنامه ناموفق بود."),
+            "cancelled": ("Removal cancelled.", "حذف لغو شد."),
+            "operation": ("Wait for the current operation to finish before closing CleanWin.", "برای بستن CleanWin صبر کنید تا عملیات فعلی تمام شود."),
+        }
+        pair = strings[key]
+        return pair[0] if self.lang == "en" else pair[1]
+
+    def _apply_language(self):
+        self.setLayoutDirection(Qt.LeftToRight if self.lang == "en" else Qt.RightToLeft)
+        self.subtitle_label.setText(self._t("subtitle"))
+        self.search_input.setPlaceholderText(self._t("search"))
+        self.type_filter.setItemText(0, self._t("all"))
+        self.type_filter.setItemText(1, self._t("appx"))
+        self.type_filter.setItemText(2, self._t("desktop"))
+        self.refresh_button.setText(self._t("refresh"))
+        self.scope_label.setText(self._t("scope"))
+        self.scope_combo.setItemText(0, self._t("current"))
+        self.scope_combo.setItemText(1, self._t("all_accounts"))
+        self.remove_button.setText(self._t("remove"))
+        self.table.setHorizontalHeaderLabels([
+            self._t("name"), self._t("type"), self._t("version"),
+            self._t("publisher"), self._t("installed_for")
+        ])
+        self._populate_table()
+
+    def _language_changed(self, index):
+        self.lang = self.language_combo.itemData(index) or "en"
+        self._apply_language()
+
+    def _start_task(self, task, callback):
+        self._active_tasks.append(task)
+        signal = getattr(task, "result_ready", None) or getattr(task, "finished_result", None)
+        signal.connect(callback)
+        task.finished.connect(lambda finished_task=task: self._task_finished(finished_task))
+        task.finished.connect(task.deleteLater)
+        self._update_busy_state()
+        task.start()
+
+    def _task_finished(self, task):
+        if task in self._active_tasks:
+            self._active_tasks.remove(task)
+        self._update_busy_state()
+
+    def _update_busy_state(self):
+        busy = any(task.isRunning() for task in self._active_tasks)
+        self.refresh_button.setEnabled(not busy)
+        self.search_input.setEnabled(not busy)
+        self.type_filter.setEnabled(not busy)
+        self.scope_combo.setEnabled(not busy)
+        self.progress_bar.setVisible(busy)
+        self._update_action()
+
+    def refresh_inventory(self):
+        if self._active_tasks:
+            return
+        self._apps = []
+        self._scan_pending = 2
+        self.status_label.setText(self._t("loading"))
+        self._populate_table()
+        self._start_task(_PowerShellTask("scan", parent=self), self._desktop_scan_done)
+        self._start_task(_AppxTask("scan", parent=self), self._appx_scan_done)
+
+    def _desktop_scan_done(self, success, payload):
+        if success:
+            for entry in payload if isinstance(payload, list) else ([payload] if payload else []):
+                entry = dict(entry)
+                entry.update({
+                    "kind": "desktop",
+                    "display_name": entry.get("name", ""),
+                    "package_name": "",
+                    "package_fullname": "",
+                    "description": "",
+                })
+                self._apps.append(entry)
+        self._scan_part_done()
+
+    def _appx_scan_done(self, success, payload):
+        if success:
+            for entry in payload if isinstance(payload, list) else ([payload] if payload else []):
+                entry = dict(entry)
+                name = str(entry.get("Name", ""))
+                catalog = self._programs_by_package.get(name.casefold())
+                entry.update({
+                    "kind": "appx",
+                    "display_name": catalog["name"] if catalog else name,
+                    "package_name": name,
+                    "package_fullname": entry.get("PackageFullName", ""),
+                    "version": str(entry.get("Version", "")),
+                    "publisher": str(entry.get("PublisherId", "")),
+                    "scope": "current user",
+                    "removable": True,
+                    "description": (catalog.get("desc_en" if self.lang == "en" else "desc_fa", "") if catalog else ""),
+                })
+                self._apps.append(entry)
+        self._scan_part_done()
+
+    def _scan_part_done(self):
+        self._scan_pending -= 1
+        if self._scan_pending == 0:
+            self._apps.sort(key=lambda item: item.get("display_name", "").casefold())
+            self._populate_table()
+            self.status_label.setText(self._t("found").format(count=len(self._apps)) if self._apps else self._t("empty"))
+
+    def _populate_table(self):
+        if not hasattr(self, "table"):
+            return
+        query = self.search_input.text().strip().casefold()
+        type_filter = self.type_filter.currentData()
+        rows = []
+        for app in self._apps:
+            if type_filter != "all" and app.get("kind") != type_filter:
+                continue
+            text = " ".join(str(app.get(key, "")) for key in
+                ("display_name", "name", "version", "publisher", "package_name", "description"))
+            if query and query not in text.casefold():
+                continue
+            rows.append(app)
+        self.table.setRowCount(len(rows))
+        for row, app in enumerate(rows):
+            is_appx = app.get("kind") == "appx"
+            scope = self._t("this_user") if is_appx else self._t("all_users" if app.get("scope") == "machine" else "this_user")
+            values = (
+                app.get("display_name", ""),
+                self._t("appx_type") if is_appx else self._t("desktop_type"),
+                app.get("version", ""),
+                app.get("publisher", ""),
+                scope,
+            )
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(str(value))
+                item.setData(Qt.UserRole, app)
+                self.table.setItem(row, column, item)
+            self.table.setRowHeight(row, 42)
+            if not app.get("removable", True):
+                self.table.item(row, 0).setToolTip(self._t("not_removable"))
+        if self._scan_pending == 0:
+            count = len(rows)
+            self.status_label.setText(self._t("found").format(count=count) if count else self._t("empty"))
+        self._update_action()
+
+    def _selected_app(self):
+        selected = self.table.selectedItems()
+        return selected[0].data(Qt.UserRole) if selected else None
+
+    def _update_action(self):
+        if not hasattr(self, "table"):
+            return
+        app = self._selected_app()
+        appx = bool(app and app.get("kind") == "appx")
+        self.scope_label.setVisible(appx)
+        self.scope_combo.setVisible(appx)
+        self.remove_button.setEnabled(bool(app and app.get("removable", True) and not self._active_tasks))
+        if appx:
+            self.remove_button.setText(
+                self._t("remove") if self.scope_combo.currentData() == "current" else
+                ( "Remove from all accounts…" if self.lang == "en" else "حذف از همهٔ حساب‌ها…")
+            )
+        elif app:
+            self.remove_button.setText(self._t("uninstall"))
+        else:
+            self.remove_button.setText(self._t("remove"))
+
+    def remove_selected(self):
+        app = self._selected_app()
+        if not app:
+            return
+        if app.get("kind") == "appx":
+            if self.scope_combo.currentData() == "all":
+                self._remove_appx_all_users(app)
+                return
+            answer = QMessageBox.question(
+                self, self._t("remove"),
+                self._t("confirm_appx").format(name=app.get("display_name", "")),
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+            )
+            if answer == QMessageBox.Yes:
+                self._start_task(
+                    _AppxTask("uninstall", {"package": app.get("package_fullname", "")}, self),
+                    self._current_appx_done
+                )
+            return
+
+        if not app.get("removable"):
+            QMessageBox.information(self, self._t("failed"), self._t("not_removable"))
+            return
+        answer = QMessageBox.question(
+            self, self._t("uninstall"),
+            self._t("confirm_desktop").format(name=app.get("display_name", "")),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+        )
+        if answer == QMessageBox.Yes:
+            self._start_task(_PowerShellTask("uninstall", app, self), self._desktop_uninstall_done)
+
+    def _remove_appx_all_users(self, app):
+        try:
+            subprocess.check_call(
+                ["net", "session"], stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, timeout=10
+            )
+        except (OSError, subprocess.SubprocessError):
+            QMessageBox.warning(self, self._t("remove"), self._t("admin"))
+            return
+        self._pending_app = app
+        self._start_task(
+            PowerShellWorker("preview", [app.get("package_name", "")], self),
+            self._all_users_preview_done
+        )
+
+    @staticmethod
+    def _as_list(value):
+        if value is None:
+            return []
+        return value if isinstance(value, list) else [value]
+
+    def _all_users_preview_done(self, success, payload):
+        app = getattr(self, "_pending_app", None)
+        if not success:
+            self._pending_app = None
+            QMessageBox.critical(self, self._t("failed"), str(payload))
+            return
+        payload = payload or {}
+        installed = self._as_list(payload.get("installed"))
+        provisioned = self._as_list(payload.get("provisioned"))
+        if not installed and not provisioned:
+            self._pending_app = None
+            QMessageBox.information(self, self._t("remove"), self._t("nothing"))
+            self.refresh_inventory()
+            return
+        details = []
+        details.extend(f"Installed for user accounts: {item['PackageFullName']}" for item in installed)
+        details.extend(f"Provisioned for new accounts: {item['PackageName']}" for item in provisioned)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(self._t("remove"))
+        box.setText(self._t("confirm_all").format(name=app.get("display_name", "")))
+        box.setDetailedText("\n".join(details))
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        box.setDefaultButton(QMessageBox.No)
+        if box.exec() != QMessageBox.Yes:
+            self._pending_app = None
+            self.status_label.setText(self._t("cancelled"))
+            return
+        name = app.get("package_name", "")
+        self._pending_app = None
+        self._start_task(PowerShellWorker("remove", [name], self), self._all_users_remove_done)
+
+    def _current_appx_done(self, success, payload):
+        if success and payload and payload.get("success"):
+            QMessageBox.information(self, self._t("remove"), self._t("removed"))
+            self.refresh_inventory()
+        else:
+            QMessageBox.critical(self, self._t("failed"), str(payload))
+            self.status_label.setText(self._t("failed"))
+
+    def _desktop_uninstall_done(self, success, payload):
+        if not success:
+            QMessageBox.critical(self, self._t("failed"), str(payload))
+            self.status_label.setText(self._t("failed"))
+            return
+        code = int(payload.get("exit_code", -1))
+        if code in (0, 3010, 1641):
+            QMessageBox.information(self, self._t("remove"), self._t("restart") if code in (3010, 1641) else self._t("removed"))
+            self.refresh_inventory()
+        else:
+            QMessageBox.warning(self, self._t("failed"), f"{self._t('failed')} (exit code {code})")
+            self.status_label.setText(self._t("failed"))
+
+    def _all_users_remove_done(self, success, payload):
+        if not success:
+            QMessageBox.critical(self, self._t("failed"), str(payload))
+            self.status_label.setText(self._t("failed"))
+            return
+        results = self._as_list(payload)
+        failed = [item for item in results if not item.get("success")]
+        if failed:
+            QMessageBox.warning(self, self._t("failed"), "\n".join(
+                f"{item.get('package', '')}: {item.get('message', '')}" for item in failed
+            ))
+        else:
+            QMessageBox.information(self, self._t("remove"), self._t("removed"))
+        self.refresh_inventory()
+
+    def closeEvent(self, event):
+        if any(task.isRunning() for task in self._active_tasks):
+            QMessageBox.warning(self, self.windowTitle(), self._t("operation"))
+            event.ignore()
+        else:
+            event.accept()
+
+
 def main():
-    """Entry point for the CleanWin application."""
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    lang_dlg = LanguageDialog()
-    if lang_dlg.exec() == QDialog.Accepted:
-        lang = lang_dlg.lang
-        win = MainWindow(lang)
-        win.show()
-        sys.exit(app.exec())
+    from PyQt5.QtCore import QLocale
+    language = "fa" if QLocale.system().name().lower().startswith("fa") else "en"
+    win = UnifiedMainWindow(language)
+    win.show()
+    sys.exit(app.exec())
+
 
 if __name__ == "__main__":
     main()
