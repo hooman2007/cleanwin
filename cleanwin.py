@@ -787,6 +787,7 @@ class FullMainWindow(UnifiedMainWindow):
         self.page_title.setObjectName("pageTitle")
         self.page_subtitle = QLabel()
         self.page_subtitle.setObjectName("pageSub")
+        self.subtitle_label = self.page_subtitle
         layout.addWidget(self.page_title)
         layout.addWidget(self.page_subtitle)
 
