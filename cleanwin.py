@@ -1019,8 +1019,8 @@ class UnifiedMainWindow(QMainWindow):
         signal.connect(callback)
         task.finished.connect(lambda finished_task=task: self._task_finished(finished_task))
         task.finished.connect(task.deleteLater)
-        self._update_busy_state()
         task.start()
+        self._update_busy_state()
 
     def _task_finished(self, task):
         if task in self._active_tasks:
