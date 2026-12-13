@@ -76,16 +76,16 @@ $command = ([Environment]::ExpandEnvironmentVariables([string]$app.UninstallStri
 if ([string]::IsNullOrWhiteSpace($command)) { throw 'This application has no registered uninstaller.' }
 
 # MSI packages use Windows Installer. Use its normal progress UI, not silent mode.
-$guidMatch = [regex]::Match($command, '\\{[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\\}')
+$guidMatch = [regex]::Match($command, '\{[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\}')
 if ($command -match '(?i)msiexec(?:\.exe)?' -and $guidMatch.Success) {
-    $filePath = Join-Path $env:SystemRoot 'System32\\msiexec.exe'
+    $filePath = Join-Path $env:SystemRoot 'System32\msiexec.exe'
     $arguments = "/x $($guidMatch.Value) /passive /norestart"
 } else {
     # Accept a directly registered EXE only; do not invoke cmd.exe or script hosts.
-    if ($command -match '^\s*"([^"]+\\.exe)"\s*(.*)$') {
+    if ($command -match '^\s*"([^"]+\.exe)"\s*(.*)$') {
         $filePath = $matches[1]
         $arguments = $matches[2]
-    } elseif ($command -match '^\s*(\S+\\.exe)(?:\s+(.*))?$') {
+    } elseif ($command -match '^\s*(\S+\.exe)(?:\s+(.*))?$') {
         $filePath = $matches[1]
         $arguments = $matches[2]
     } else {
@@ -231,9 +231,12 @@ class DesktopAppsDialog(QDialog):
 
     def _set_busy(self, busy, message=""):
         self.refresh_button.setEnabled(not busy)
-        self.uninstall_button.setEnabled(False if busy else bool(self.table.selectedItems()))
         self.search.setEnabled(not busy)
         self.status.setText(message)
+        if busy:
+            self.uninstall_button.setEnabled(False)
+        else:
+            self._selection_changed()
 
     def refresh(self):
         self._set_busy(True, self._labels["loading"])
@@ -262,7 +265,11 @@ class DesktopAppsDialog(QDialog):
             return
         self._apps = payload if isinstance(payload, list) else ([payload] if payload else [])
         self._populate()
-        self._set_busy(False, self._labels["empty"] if not self._apps else f"{len(self._apps)}")
+        count = len(self._apps)
+        message = self._labels["empty"] if not count else (
+            f"{count} desktop apps found" if self.lang == "en" else f"{count} برنامهٔ دسکتاپ پیدا شد"
+        )
+        self._set_busy(False, message)
     
     def _populate(self):
         query = self.search.text().strip().casefold()
