@@ -9,7 +9,7 @@ from PyQt5.QtWidgets import (
 )
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QFont, QCursor, QIcon, QPixmap
-from desktop_apps import DesktopAppsDialog
+from desktop_apps import AppxAppsDialog, DesktopAppsDialog
 
 # Set up icons directory
 if getattr(sys, 'frozen', False):
@@ -479,6 +479,12 @@ class MainWindow(QMainWindow):
         desktop_apps_button.clicked.connect(self.show_desktop_apps)
         desktop_apps_button.setCursor(QCursor(Qt.PointingHandCursor))
         heading_row.addWidget(desktop_apps_button)
+        appx_apps_button = QPushButton(
+            "Manage all installed AppX…" if self.lang == "en" else "مدیریت همهٔ بسته‌های AppX…"
+        )
+        appx_apps_button.clicked.connect(self.show_appx_apps)
+        appx_apps_button.setCursor(QCursor(Qt.PointingHandCursor))
+        heading_row.addWidget(appx_apps_button)
         main_layout.addLayout(heading_row)
 
         # Scroll area for app cards
@@ -762,6 +768,11 @@ class MainWindow(QMainWindow):
                 "Some packages could not be removed" if self.lang == "en" else "حذف برخی بسته‌ها ناموفق بود",
                 f"{failed} package(s) failed." if self.lang == "en" else f"حذف {failed} بسته ناموفق بود."
             )
+
+    def show_appx_apps(self):
+        """Open the current-account inventory of removable AppX packages."""
+        dialog = AppxAppsDialog(self.lang, self)
+        dialog.exec()
 
     def show_desktop_apps(self):
         """Open the inventory of traditional Windows desktop applications."""
