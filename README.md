@@ -1,6 +1,6 @@
 # CleanWin
 
-CleanWin 2.0.0 is a bilingual Windows utility for managing built-in AppX packages and installed desktop applications.
+CleanWin 2.0.1 is a bilingual Windows utility for managing built-in AppX packages and installed desktop applications.
 
 [English](#english) · [فارسی](#فارسی) · [Latest release](https://github.com/hooman2007/cleanwin/releases)
 
@@ -25,8 +25,8 @@ Review the package list before confirming. Removing Windows packages may affect 
 ### Features
 
 - 28 curated built-in AppX entries with icons and English/Persian descriptions
-- Searchable inventory of installed AppX packages for the current account
-- Searchable inventory of traditional desktop applications with version, publisher, and install scope
+- One minimal window for installed AppX and traditional desktop applications
+- Search, type filters, and per-app removal scope in the same inventory
 - English and Persian interface with right-to-left layout support
 - Search by app name or description in either language
 - Preview of the exact package matches before removal
@@ -35,7 +35,7 @@ Review the package list before confirming. Removing Windows packages may affect 
 
 ### Screenshots
 
-> These screenshots show the earlier v1.0.1 interface; the 2.0.0 release adds separate installed-app managers.
+> The screenshots below need an update for the unified 2.0.1 interface.
 
 **Main window**
 
@@ -64,7 +64,7 @@ The interface can be opened normally. Run CleanWin as administrator to use the c
 
 ### Download the published release
 
-Download [CleanWin-v2.0.0-Windows-x64.zip](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.0), extract it, and run CleanWinApp.exe. The v1.0.1 binary is obsolete and should not be used for package removal.
+Download [CleanWin-v2.0.1-Windows-x64.zip](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.1), extract it, and run CleanWinApp.exe. The v1.0.1 binary is obsolete and should not be used for package removal.
 
 ### Build an executable from the current source
 
@@ -131,7 +131,7 @@ py cleanwin.py
 
 ### نسخهٔ منتشرشده
 
-فایل [CleanWin-v2.0.0-Windows-x64.zip](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.0) را دریافت و از حالت فشرده خارج کنید، سپس CleanWinApp.exe را اجرا کنید. فایل اجرایی v1.0.1 قدیمی است و برای حذف برنامه‌ها مناسب نیست.
+فایل [CleanWin-v2.0.1-Windows-x64.zip](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.1) را دریافت و از حالت فشرده خارج کنید، سپس CleanWinApp.exe را اجرا کنید. فایل اجرایی v1.0.1 قدیمی است و برای حذف برنامه‌ها مناسب نیست.
 
 ### مجوز
 
