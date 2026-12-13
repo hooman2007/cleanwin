@@ -1140,6 +1140,132 @@ class FullMainWindow(UnifiedMainWindow):
         for key, button in self.nav_buttons.items():
             button.setChecked(key == section)
 
+    def _populate_catalog_cards(self):
+        if not hasattr(self, "catalog_grid"):
+            return
+        while self.catalog_grid.count():
+            item = self.catalog_grid.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._catalog_checks = []
+        query = self.catalog_search.text().strip().casefold()
+        visible = [p for p in PROGRAMS if not query or any(query in str(p[k]).casefold() for k in ("name", "desc_en", "desc_fa"))]
+        for index, program in enumerate(visible):
+            card = QFrame()
+            card.setObjectName("surface")
+            row = QHBoxLayout(card)
+            row.setContentsMargins(10, 8, 10, 8)
+            icon = QLabel()
+            pixmap = QPixmap(os.path.join(ICONS_DIR, program["icon"]))
+            if not pixmap.isNull():
+                icon.setPixmap(pixmap.scaled(38, 38, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            row.addWidget(icon)
+            texts = QVBoxLayout()
+            name = QLabel(program["name"])
+            name.setStyleSheet("font-weight: 650; color: #172033;")
+            description = QLabel(program["desc_en"] if self.lang == "en" else program["desc_fa"])
+            description.setWordWrap(True)
+            description.setStyleSheet("color: #6b7280; font-size: 11px;")
+            texts.addWidget(name)
+            texts.addWidget(description)
+            row.addLayout(texts, 1)
+            check = QCheckBox()
+            check.setProperty("package_name", program["powershell_name"])
+            check.setChecked(program["powershell_name"] in self._selected_programs)
+            check.toggled.connect(lambda checked, package=program["powershell_name"]: self._catalog_selection_changed(package, checked))
+            row.addWidget(check)
+            self.catalog_grid.addWidget(card, index // 2, index % 2)
+            self._catalog_checks.append(check)
+        self.catalog_grid.setRowStretch((len(visible) + 1) // 2, 1)
+        self.catalog_status.setText(self._t("selected_count").format(count=len(self._selected_programs)))
+
+    def _catalog_selection_changed(self, package, checked):
+        if checked:
+            self._selected_programs.add(package)
+        else:
+            self._selected_programs.discard(package)
+        self.catalog_status.setText(self._t("selected_count").format(count=len(self._selected_programs)))
+
+    def _select_all_catalog(self):
+        shown = {str(box.property("package_name")) for box in self._catalog_checks}
+        already_selected = bool(shown) and shown.issubset(self._selected_programs)
+        for box in self._catalog_checks:
+            box.setChecked(not already_selected)
+
+    def _update_busy_state(self):
+        super()._update_busy_state()
+        if hasattr(self, "catalog_remove"):
+            self.catalog_remove.setEnabled(not self._active_tasks)
+            self.catalog_select_all.setEnabled(not self._active_tasks)
+
+    def _remove_catalog_selection(self):
+        selected = sorted(self._selected_programs)
+        if not selected:
+            QMessageBox.warning(self, self._t("cleanup_menu"), self._t("empty"))
+            return
+        try:
+            subprocess.check_call(["net", "session"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            QMessageBox.warning(self, self._t("cleanup_menu"), self._t("admin"))
+            return
+        self.catalog_remove.setEnabled(False)
+        self.catalog_progress.show()
+        self.catalog_output.setPlainText(self._t("loading"))
+        self._start_task(PowerShellWorker("preview", selected, self), self._catalog_preview_done)
+
+    def _catalog_preview_done(self, success, payload):
+        self.catalog_progress.hide()
+        self.catalog_remove.setEnabled(True)
+        if not success:
+            QMessageBox.critical(self, self._t("failed"), str(payload))
+            self.catalog_output.setPlainText(str(payload))
+            return
+        payload = payload or {}
+        installed = self._as_list(payload.get("installed"))
+        provisioned = self._as_list(payload.get("provisioned"))
+        if not installed and not provisioned:
+            QMessageBox.information(self, self._t("cleanup_menu"), self._t("nothing"))
+            self.catalog_output.setPlainText(self._t("nothing"))
+            return
+        details = []
+        details.extend(f"Installed for user accounts: {item['PackageFullName']}" for item in installed)
+        details.extend(f"Provisioned for new accounts: {item['PackageName']}" for item in provisioned)
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Warning)
+        box.setWindowTitle(self._t("cleanup_menu"))
+        box.setText(self._t("confirm_all").format(name=", ".join(self._selected_programs)))
+        box.setDetailedText("\n".join(details))
+        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        box.setDefaultButton(QMessageBox.No)
+        if box.exec() != QMessageBox.Yes:
+            self.catalog_output.setPlainText(self._t("cancelled"))
+            return
+        self.catalog_progress.show()
+        self.catalog_output.setPlainText(self._t("loading"))
+        self._start_task(PowerShellWorker("remove", sorted(self._selected_programs), self), self._catalog_remove_done)
+
+    def _catalog_remove_done(self, success, payload):
+        self.catalog_progress.hide()
+        if not success:
+            QMessageBox.critical(self, self._t("failed"), str(payload))
+            self.catalog_output.setPlainText(str(payload))
+            return
+        results = self._as_list(payload)
+        failures = [item for item in results if not item.get("success")]
+        lines = []
+        for item in results:
+            state = "Removed" if item.get("success") else "FAILED"
+            lines.append(f"{state} [{item.get('scope', '')}]: {item.get('package', '')} {item.get('message', '')}")
+        self.catalog_output.setPlainText("\n".join(lines))
+        if failures:
+            QMessageBox.warning(self, self._t("failed"), "\n".join(item.get("package", "") for item in failures))
+        else:
+            QMessageBox.information(self, self._t("cleanup_menu"), self._t("removed"))
+            self._selected_programs.clear()
+            self._populate_catalog_cards()
+        self._queue_inventory_refresh()
+
     def _make_action_page(self, actions):
         page = QWidget()
         layout = QGridLayout(page)
