@@ -723,7 +723,7 @@ class FullMainWindow(UnifiedMainWindow):
         self.setMinimumSize(980, 650)
         self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "default.png")))
         self.setStyleSheet(self.styleSheet() + """
-            QMainWindow { background: #f4f6f9; }
+            QMainWindow { background: #f3f5f8; }
             QFrame#sidebar { background: #eef1f5; border-right: 1px solid #dfe4eb; }
             QLabel#brand { color: #172033; font-size: 19px; font-weight: 700; }
             QLabel#brandSub { color: #737d8c; font-size: 11px; }
@@ -735,8 +735,8 @@ class FullMainWindow(UnifiedMainWindow):
             QPushButton#navButton:checked { background: #dce8f8; color: #1452a3; }
             QLabel#pageTitle { font-size: 23px; font-weight: 700; color: #111827; }
             QLabel#pageSub { color: #6b7280; }
-            QFrame#surface { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; }
-            QLabel#metricValue { font-size: 27px; font-weight: 700; color: #111827; }
+            QFrame#surface { background: #ffffff; border: 1px solid #d3dbe6; border-radius: 10px; }
+            QLabel#metricValue { font-size: 24px; font-weight: 700; color: #111827; }
             QLabel#metricTitle { color: #6b7280; font-size: 12px; }
             QTableWidget { font-size: 12px; }
         """)
@@ -832,7 +832,7 @@ class FullMainWindow(UnifiedMainWindow):
         dash.addWidget(summary)
 
         self.manage_title = QLabel()
-        self.manage_title.setStyleSheet("font-size: 16px; font-weight: 650; color: #172033;")
+        self.manage_title.setStyleSheet("font-size: 17px; font-weight: 650; color: #172033;")
         dash.addWidget(self.manage_title)
         cards_grid = QGridLayout()
         cards_grid.setHorizontalSpacing(12)
@@ -852,15 +852,16 @@ class FullMainWindow(UnifiedMainWindow):
             card = QFrame()
             card.setObjectName("surface")
             card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(14, 11, 14, 11)
-            card_layout.setSpacing(5)
+            card_layout.setContentsMargins(17, 14, 17, 14)
+            card_layout.setSpacing(7)
+            card.setMinimumHeight(112)
             title = QLabel()
-            title.setStyleSheet("font-weight: 650; color: #172033;")
+            title.setStyleSheet("font-size: 14px; font-weight: 650; color: #172033;")
             description = QLabel()
             description.setWordWrap(True)
-            description.setStyleSheet("color: #6b7280; font-size: 11px;")
+            description.setStyleSheet("color: #596575; font-size: 12px;")
             action = QPushButton()
-            action.setMinimumHeight(30)
+            action.setMinimumHeight(34)
             action.setStyleSheet("QPushButton { background: #f3f6fb; color: #1d5eae; border: 1px solid #dfe7f2; border-radius: 6px; padding: 5px 10px; text-align: left; } QPushButton:hover { background: #eaf1fa; }")
             action.clicked.connect(lambda checked=False, section=target: self._show_section(section))
             card_layout.addWidget(title)
@@ -872,10 +873,10 @@ class FullMainWindow(UnifiedMainWindow):
         lower = QGridLayout()
         lower.setHorizontalSpacing(12)
         self.about_card_title = QLabel()
-        self.about_card_title.setStyleSheet("font-weight: 650; color: #172033;")
+        self.about_card_title.setStyleSheet("font-size: 14px; font-weight: 650; color: #172033;")
         self.about_card_description = QLabel()
         self.about_card_description.setWordWrap(True)
-        self.about_card_description.setStyleSheet("color: #6b7280; font-size: 11px;")
+        self.about_card_description.setStyleSheet("color: #596575; font-size: 12px;")
         about_card = QFrame()
         about_card.setObjectName("surface")
         about_layout = QVBoxLayout(about_card)
@@ -891,12 +892,15 @@ class FullMainWindow(UnifiedMainWindow):
         safe_layout = QVBoxLayout(safe_card)
         safe_layout.setContentsMargins(14, 11, 14, 11)
         self.safe_card_title = QLabel()
-        self.safe_card_title.setStyleSheet("font-weight: 650; color: #172033;")
+        self.safe_card_title.setStyleSheet("font-size: 14px; font-weight: 650; color: #172033;")
         self.safe_card_description = QLabel()
         self.safe_card_description.setWordWrap(True)
-        self.safe_card_description.setStyleSheet("color: #6b7280; font-size: 11px;")
+        self.safe_card_description.setStyleSheet("color: #596575; font-size: 12px;")
         safe_layout.addWidget(self.safe_card_title)
         safe_layout.addWidget(self.safe_card_description)
+        self.system_cleanup_title = QLabel()
+        self.system_cleanup_title.setStyleSheet("font-size: 16px; font-weight: 650; color: #172033;")
+        dash.addWidget(self.system_cleanup_title)
         lower.addWidget(about_card, 0, 0)
         lower.addWidget(safe_card, 0, 1)
         dash.addLayout(lower)
@@ -1138,6 +1142,7 @@ class FullMainWindow(UnifiedMainWindow):
             "about_menu": ("About", "درباره"),
             "overview_sub": ("Your installed applications, organized in one place.", "برنامه‌های نصب‌شده را یک‌جا ببینید و مدیریت کنید."),
             "manage_title": ("Manage your apps", "مدیریت برنامه‌ها"),
+            "system_cleanup_title": ("System & cleanup", "سیستم و پاک‌سازی"),
             "built_in_card": ("Built-in Apps", "برنامه‌های داخلی ویندوز"),
             "built_in_card_desc": ("Review the curated Windows app list and preview exact matches before removal.", "فهرست برنامه‌های منتخب ویندوز را بررسی و پیش از حذف تطبیق دقیق بسته‌ها را ببینید."),
             "installed_card": ("Installed Apps", "برنامه‌های نصب‌شده"),
@@ -1399,6 +1404,7 @@ class FullMainWindow(UnifiedMainWindow):
         self.metric_values["appx_count"][1].setText(self._t("appx_count"))
         self.metric_values["desktop_count"][1].setText(self._t("desktop_count"))
         self.manage_title.setText(self._t("manage_title"))
+        self.system_cleanup_title.setText(self._t("system_cleanup_title"))
         for key, (title, description, action) in self.dashboard_cards.items():
             title.setText(self._t(key))
             description.setText(self._t(key + "_desc"))
