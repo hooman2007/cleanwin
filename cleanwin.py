@@ -724,15 +724,15 @@ class FullMainWindow(UnifiedMainWindow):
         self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "default.png")))
         self.setStyleSheet(self.styleSheet() + """
             QMainWindow { background: #f4f6f9; }
-            QFrame#sidebar { background: #111827; border: 0; }
-            QLabel#brand { color: #ffffff; font-size: 19px; font-weight: 700; }
-            QLabel#brandSub { color: #9ca3af; font-size: 11px; }
+            QFrame#sidebar { background: #eef1f5; border-right: 1px solid #dfe4eb; }
+            QLabel#brand { color: #172033; font-size: 19px; font-weight: 700; }
+            QLabel#brandSub { color: #737d8c; font-size: 11px; }
             QPushButton#navButton {
-                text-align: left; background: transparent; color: #cbd5e1;
+                text-align: left; background: transparent; color: #354052;
                 border: 0; border-radius: 7px; padding: 11px 12px; font-size: 13px;
             }
-            QPushButton#navButton:hover { background: #1f2937; color: #ffffff; }
-            QPushButton#navButton:checked { background: #253248; color: #ffffff; }
+            QPushButton#navButton:hover { background: #e4e9f1; color: #172033; }
+            QPushButton#navButton:checked { background: #dce8f8; color: #1452a3; }
             QLabel#pageTitle { font-size: 23px; font-weight: 700; color: #111827; }
             QLabel#pageSub { color: #6b7280; }
             QFrame#surface { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; }
@@ -762,7 +762,7 @@ class FullMainWindow(UnifiedMainWindow):
         side.addSpacing(24)
 
         self.nav_buttons = {}
-        for key in ("overview", "cleanup", "apps", "appx", "desktop"):
+        for key in ("overview", "cleanup", "apps", "appx", "desktop", "startup", "storage", "tools"):
             button = QPushButton()
             button.setObjectName("navButton")
             button.setCheckable(True)
@@ -953,6 +953,22 @@ class FullMainWindow(UnifiedMainWindow):
         apps_layout.addWidget(self.progress_bar)
         self.pages.addWidget(self.apps_page)
 
+        self.startup_page = self._make_action_page([
+            ("startup_action", "startup_description", "ms-settings:startupapps")
+        ])
+        self.pages.addWidget(self.startup_page)
+        self.storage_page = self._make_action_page([
+            ("storage_action", "storage_description", "ms-settings:storagesense"),
+            ("disk_cleanup_action", "disk_cleanup_description", "cleanmgr.exe")
+        ])
+        self.pages.addWidget(self.storage_page)
+        self.tools_page = self._make_action_page([
+            ("task_manager_action", "task_manager_description", "taskmgr.exe"),
+            ("apps_settings_action", "apps_settings_description", "ms-settings:appsfeatures"),
+            ("update_action", "update_description", "ms-settings:windowsupdate")
+        ])
+        self.pages.addWidget(self.tools_page)
+
         self.settings_page = QWidget()
         settings = QVBoxLayout(self.settings_page)
         settings.setContentsMargins(0, 8, 0, 0)
@@ -1052,6 +1068,21 @@ class FullMainWindow(UnifiedMainWindow):
             "apps_menu": ("App manager", "مدیریت برنامه‌ها"),
             "appx_menu": ("Windows apps", "برنامه‌های ویندوز"),
             "desktop_menu": ("Desktop apps", "برنامه‌های دسکتاپ"),
+            "startup_menu": ("Startup", "برنامه‌های شروع ویندوز"),
+            "storage_menu": ("Cleanup", "پاک‌سازی"),
+            "tools_menu": ("Tools", "ابزارها"),
+            "startup_action": ("Manage Startup Apps", "مدیریت برنامه‌های شروع"),
+            "startup_description": ("Open Windows Startup Apps settings to review and control apps that start with Windows.", "تنظیمات برنامه‌های شروع ویندوز را برای بررسی و مدیریت برنامه‌های آغاز به کار باز کنید."),
+            "storage_action": ("Open Storage settings", "باز کردن تنظیمات حافظه"),
+            "storage_description": ("Review temporary files and storage categories using Windows Storage settings.", "فایل‌های موقت و دسته‌های اشغال‌کنندهٔ فضا را در تنظیمات حافظهٔ ویندوز بررسی کنید."),
+            "disk_cleanup_action": ("Run Disk Cleanup", "اجرای پاک‌سازی دیسک"),
+            "disk_cleanup_description": ("Launch the built-in Windows Disk Cleanup utility and review its choices before continuing.", "ابزار پاک‌سازی دیسک ویندوز را اجرا و پیش از ادامه گزینه‌ها را بررسی کنید."),
+            "task_manager_action": ("Open Task Manager", "باز کردن مدیر وظایف"),
+            "task_manager_description": ("Review running processes and system performance in Task Manager.", "فرایندهای در حال اجرا و کارایی سیستم را در مدیر وظایف بررسی کنید."),
+            "apps_settings_action": ("Installed apps settings", "تنظیمات برنامه‌های نصب‌شده"),
+            "apps_settings_description": ("Open Windows settings for installed apps and optional features.", "تنظیمات ویندوز برای برنامه‌های نصب‌شده و قابلیت‌های اختیاری را باز کنید."),
+            "update_action": ("Windows Update", "به‌روزرسانی ویندوز"),
+            "update_description": ("Open Windows Update settings to review updates and restart requirements.", "تنظیمات به‌روزرسانی ویندوز را برای بررسی به‌روزرسانی‌ها و نیاز به راه‌اندازی مجدد باز کنید."),
             "settings_menu": ("Settings", "تنظیمات"),
             "about_menu": ("About", "درباره"),
             "overview_sub": ("Your installed applications, organized in one place.", "برنامه‌های نصب‌شده را یک‌جا ببینید و مدیریت کنید."),
@@ -1091,143 +1122,61 @@ class FullMainWindow(UnifiedMainWindow):
             self.type_filter.setCurrentIndex({"apps": 0, "appx": 1, "desktop": 2}[section])
             if section == "appx":
                 self.scope_combo.setCurrentIndex(self.scope_setting_combo.currentIndex())
+        elif section == "startup":
+            page_index, title, subtitle = 3, self._t("startup_menu"), self._t("startup_description")
+        elif section == "storage":
+            page_index, title, subtitle = 4, self._t("storage_menu"), self._t("storage_description")
+        elif section == "tools":
+            page_index, title, subtitle = 5, self._t("tools_menu"), self._t("task_manager_description")
         elif section == "settings":
-            page_index, title, subtitle = 3, self._t("settings_menu"), self._t("settings_sub")
+            page_index, title, subtitle = 6, self._t("settings_menu"), self._t("settings_sub")
         elif section == "guide":
-            page_index, title, subtitle = 4, self._t("guide_menu"), self._t("guide_sub")
+            page_index, title, subtitle = 7, self._t("guide_menu"), self._t("guide_sub")
         else:
-            page_index, title, subtitle = 5, self._t("about_menu"), self._t("about_sub")
+            page_index, title, subtitle = 8, self._t("about_menu"), self._t("about_sub")
         self.pages.setCurrentIndex(page_index)
         self.page_title.setText(title)
         self.page_subtitle.setText(subtitle)
         for key, button in self.nav_buttons.items():
             button.setChecked(key == section)
 
-    def _populate_catalog_cards(self):
-        if not hasattr(self, "catalog_grid"):
-            return
-        while self.catalog_grid.count():
-            item = self.catalog_grid.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
-        self._catalog_checks = []
-        query = self.catalog_search.text().strip().casefold()
-        visible = [p for p in PROGRAMS if not query or any(query in str(p[k]).casefold() for k in ("name", "desc_en", "desc_fa"))]
-        for index, program in enumerate(visible):
+    def _make_action_page(self, actions):
+        page = QWidget()
+        layout = QGridLayout(page)
+        layout.setContentsMargins(0, 8, 0, 0)
+        layout.setHorizontalSpacing(14)
+        layout.setVerticalSpacing(14)
+        if not hasattr(self, "action_controls"):
+            self.action_controls = {}
+        for index, (title_key, description_key, target) in enumerate(actions):
             card = QFrame()
             card.setObjectName("surface")
-            row = QHBoxLayout(card)
-            row.setContentsMargins(10, 8, 10, 8)
-            icon = QLabel()
-            pixmap = QPixmap(os.path.join(ICONS_DIR, program["icon"]))
-            if not pixmap.isNull():
-                icon.setPixmap(pixmap.scaled(38, 38, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-            row.addWidget(icon)
-            texts = QVBoxLayout()
-            name = QLabel(program["name"])
-            name.setStyleSheet("font-weight: 650; color: #111827;")
-            description = QLabel(program["desc_en"] if self.lang == "en" else program["desc_fa"])
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(18, 16, 18, 16)
+            title = QLabel()
+            title.setStyleSheet("font-weight: 650; color: #172033;")
+            description = QLabel()
             description.setWordWrap(True)
-            description.setStyleSheet("color: #6b7280; font-size: 11px;")
-            texts.addWidget(name)
-            texts.addWidget(description)
-            row.addLayout(texts, 1)
-            check = QCheckBox()
-            check.setProperty("package_name", program["powershell_name"])
-            check.setChecked(program["powershell_name"] in self._selected_programs)
-            check.toggled.connect(lambda checked, package=program["powershell_name"]: self._catalog_selection_changed(package, checked))
-            row.addWidget(check)
-            self.catalog_grid.addWidget(card, index // 2, index % 2)
-            self._catalog_checks.append(check)
-        self.catalog_grid.setRowStretch((len(visible) + 1) // 2, 1)
-        self.catalog_status.setText(self._t("selected_count").format(count=len(self._selected_programs)))
+            description.setStyleSheet("color: #6b7280;")
+            button = QPushButton()
+            button.setCursor(QCursor(Qt.PointingHandCursor))
+            button.clicked.connect(lambda checked=False, command=target: self._launch_windows_tool(command))
+            card_layout.addWidget(title)
+            card_layout.addWidget(description, 1)
+            card_layout.addWidget(button, 0, Qt.AlignLeft)
+            layout.addWidget(card, index // 2, index % 2)
+            self.action_controls[title_key] = (title, description, description_key)
+        layout.setRowStretch((len(actions) + 1) // 2, 1)
+        return page
 
-    def _catalog_selection_changed(self, package, checked):
-        if checked:
-            self._selected_programs.add(package)
-        else:
-            self._selected_programs.discard(package)
-        self.catalog_status.setText(self._t("selected_count").format(count=len(self._selected_programs)))
-
-    def _select_all_catalog(self):
-        shown = {str(box.property("package_name")) for box in self._catalog_checks}
-        already_selected = bool(shown) and shown.issubset(self._selected_programs)
-        for box in self._catalog_checks:
-            box.setChecked(not already_selected)
-
-    def _update_busy_state(self):
-        super()._update_busy_state()
-        if hasattr(self, "catalog_remove"):
-            self.catalog_remove.setEnabled(not self._active_tasks)
-            self.catalog_select_all.setEnabled(not self._active_tasks)
-
-    def _remove_catalog_selection(self):
-        selected = sorted(self._selected_programs)
-        if not selected:
-            QMessageBox.warning(self, self._t("cleanup_menu"), self._t("empty"))
-            return
+    def _launch_windows_tool(self, target):
         try:
-            subprocess.check_call(["net", "session"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-        except (OSError, subprocess.SubprocessError):
-            QMessageBox.warning(self, self._t("cleanup_menu"), self._t("admin"))
-            return
-        self.catalog_remove.setEnabled(False)
-        self.catalog_progress.show()
-        self.catalog_output.setPlainText(self._t("loading"))
-        self._start_task(PowerShellWorker("preview", selected, self), self._catalog_preview_done)
-
-    def _catalog_preview_done(self, success, payload):
-        self.catalog_progress.hide()
-        self.catalog_remove.setEnabled(True)
-        if not success:
-            QMessageBox.critical(self, self._t("failed"), str(payload))
-            self.catalog_output.setPlainText(str(payload))
-            return
-        payload = payload or {}
-        installed = self._as_list(payload.get("installed"))
-        provisioned = self._as_list(payload.get("provisioned"))
-        if not installed and not provisioned:
-            QMessageBox.information(self, self._t("cleanup_menu"), self._t("nothing"))
-            self.catalog_output.setPlainText(self._t("nothing"))
-            return
-        details = []
-        details.extend(f"Installed for user accounts: {item['PackageFullName']}" for item in installed)
-        details.extend(f"Provisioned for new accounts: {item['PackageName']}" for item in provisioned)
-        box = QMessageBox(self)
-        box.setIcon(QMessageBox.Warning)
-        box.setWindowTitle(self._t("cleanup_menu"))
-        box.setText(self._t("confirm_all").format(name=", ".join(self._selected_programs)))
-        box.setDetailedText("\\n".join(details))
-        box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
-        box.setDefaultButton(QMessageBox.No)
-        if box.exec() != QMessageBox.Yes:
-            self.catalog_output.setPlainText(self._t("cancelled"))
-            return
-        self.catalog_progress.show()
-        self.catalog_output.setPlainText(self._t("loading"))
-        self._start_task(PowerShellWorker("remove", sorted(self._selected_programs), self), self._catalog_remove_done)
-
-    def _catalog_remove_done(self, success, payload):
-        self.catalog_progress.hide()
-        if not success:
-            QMessageBox.critical(self, self._t("failed"), str(payload))
-            self.catalog_output.setPlainText(str(payload))
-            return
-        results = self._as_list(payload)
-        failures = [item for item in results if not item.get("success")]
-        lines = []
-        for item in results:
-            state = "Removed" if item.get("success") else "FAILED"
-            lines.append(f"{state} [{item.get('scope', '')}]: {item.get('package', '')} {item.get('message', '')}")
-        self.catalog_output.setPlainText("\\n".join(lines))
-        if failures:
-            QMessageBox.warning(self, self._t("failed"), "\\n".join(item.get("package", "") for item in failures))
-        else:
-            QMessageBox.information(self, self._t("cleanup_menu"), self._t("removed"))
-            self._selected_programs.clear()
-            self._populate_catalog_cards()
-        self._queue_inventory_refresh()
+            if target.startswith("ms-settings:"):
+                os.startfile(target)
+            else:
+                subprocess.Popen([target], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        except (OSError, subprocess.SubprocessError) as error:
+            QMessageBox.warning(self, self.windowTitle(), str(error))
 
     def _default_scope_changed(self, index):
         self.scope_combo.setCurrentIndex(index)
@@ -1243,6 +1192,7 @@ class FullMainWindow(UnifiedMainWindow):
         nav = {
             "overview": self._t("overview"), "cleanup": self._t("cleanup_menu"), "apps": self._t("apps_menu"),
             "appx": self._t("appx_menu"), "desktop": self._t("desktop_menu"),
+            "startup": self._t("startup_menu"), "storage": self._t("storage_menu"), "tools": self._t("tools_menu"),
             "settings": self._t("settings_menu"), "guide": self._t("guide_menu"), "about": self._t("about_menu"),
         }
         for key, button in self.nav_buttons.items():
@@ -1267,6 +1217,9 @@ class FullMainWindow(UnifiedMainWindow):
         self.catalog_select_all.setText(self._t("select_all"))
         self.catalog_remove.setText(self._t("catalog_remove"))
         self.guide_content.setText(self._t("guide_content"))
+        for key, (title, description, button) in self.action_controls.items():
+            title.setText(self._t(key))
+            description.setText(self._t(button))
         self._populate_catalog_cards()
         self._show_section(getattr(self, "current_section", "overview"))
         self._update_dashboard_stats()
