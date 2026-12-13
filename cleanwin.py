@@ -410,7 +410,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.lang = lang
         self.selected_programs = set()
+        self._pending_selection = None
         self._worker = None
+        self._workers = []
         self.setWindowTitle("CleanWin v1.0.1")
         self.setMinimumSize(1200, 900)
         self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "default.png")))
@@ -604,9 +606,11 @@ class MainWindow(QMainWindow):
         )
         worker = PowerShellWorker(mode, selected, self)
         self._worker = worker
+        self._workers.append(worker)
         worker.result_ready.connect(
             lambda success, payload, worker_mode=mode: self._handle_worker_result(worker_mode, success, payload)
         )
+        worker.finished.connect(lambda finished_worker=worker: self._worker_finished(finished_worker))
         worker.finished.connect(worker.deleteLater)
         worker.start()
 
@@ -634,15 +638,36 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Error" if self.lang == "en" else "خطا", msg)
             return
 
+        self._pending_selection = selected.copy()
         self._start_worker("preview", selected)
+
+    def _worker_finished(self, worker):
+        if worker in self._workers:
+            self._workers.remove(worker)
+        if self._worker is worker:
+            self._worker = None
+
+    def closeEvent(self, event):
+        if any(worker.isRunning() for worker in self._workers):
+            QMessageBox.warning(
+                self,
+                "Operation in progress" if self.lang == "en" else "عملیات در حال اجراست",
+                "Wait for package processing to finish before closing CleanWin."
+                if self.lang == "en"
+                else "تا پایان پردازش بسته‌ها صبر کنید و سپس کلین‌وین را ببندید."
+            )
+            event.ignore()
+            return
+        event.accept()
 
     def _handle_worker_result(self, mode, success, payload):
         self.progress_bar.setVisible(False)
         self.progress_bar.setRange(0, 100)
         self.remove_btn.setEnabled(True)
-        self._worker = None
 
         if not success:
+            if mode == "preview":
+                self._pending_selection = None
             self.output.setPlainText(str(payload))
             QMessageBox.critical(
                 self,
@@ -661,6 +686,7 @@ class MainWindow(QMainWindow):
         installed = self._as_list(payload.get("installed"))
         provisioned = self._as_list(payload.get("provisioned"))
         if not installed and not provisioned:
+            self._pending_selection = None
             message = (
                 "No exact package matches were found. Nothing was removed."
                 if self.lang == "en"
@@ -690,12 +716,15 @@ class MainWindow(QMainWindow):
         box.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
         box.setDefaultButton(QMessageBox.No)
         if box.exec() != QMessageBox.Yes:
+            self._pending_selection = None
             self.output.setPlainText(
                 "Removal cancelled." if self.lang == "en" else "حذف لغو شد."
             )
             return
 
-        self._start_worker("remove", self.selected_programs.copy())
+        selected = self._pending_selection or []
+        self._pending_selection = None
+        self._start_worker("remove", selected)
 
     def _show_removal_results(self, payload):
         results = self._as_list(payload)
