@@ -382,7 +382,7 @@ $apps = @(Get-AppxPackage | Where-Object {
     -not $_.IsResourcePackage -and
     -not $_.NonRemovable -and
     $_.Name -notin $protected -and
-    $_.Name -notmatch '^(Microsoft\\.VCLibs|Microsoft\\.NET\\.Native|Microsoft\\.UI\\.Xaml|Microsoft\\.WindowsAppRuntime)'
+    $_.Name -notmatch '^(Microsoft\.VCLibs|Microsoft\.NET\\.Native|Microsoft\.UI\\.Xaml|Microsoft\\.WindowsAppRuntime)'
 } | Select-Object Name, PackageFullName, Version, PublisherId)
 ConvertTo-Json -InputObject @($apps) -Compress -Depth 4
 """.replace("__PROTECTED__", protected_json)
@@ -398,7 +398,7 @@ $package = Get-AppxPackage | Where-Object { $_.PackageFullName -ceq [string]$ent
 if (-not $package) { throw 'The selected package is no longer installed for this account. Refresh and try again.' }
 if ($package.IsFramework -or $package.IsResourcePackage -or $package.NonRemovable -or
     $package.Name -in $protected -or
-    $package.Name -match '^(Microsoft\\.VCLibs|Microsoft\\.NET\\.Native|Microsoft\\.UI\\.Xaml|Microsoft\\.WindowsAppRuntime)') {
+    $package.Name -match '^(Microsoft\.VCLibs|Microsoft\.NET\\.Native|Microsoft\.UI\\.Xaml|Microsoft\\.WindowsAppRuntime)') {
     throw 'Windows marked this package as protected. CleanWin will not remove it.'
 }
 Remove-AppxPackage -Package $package.PackageFullName -ErrorAction Stop
