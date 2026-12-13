@@ -1,6 +1,6 @@
 # CleanWin
 
-A bilingual (English/Persian) Windows utility for managing built-in AppX packages and installed desktop applications.
+CleanWin 2.0.0 (development) is a bilingual Windows utility for managing built-in AppX packages and installed desktop applications.
 
 [English](#english) · [فارسی](#فارسی) · [Latest release](https://github.com/hooman2007/cleanwin/releases)
 
@@ -62,9 +62,7 @@ The interface can be opened normally. Run CleanWin as administrator when you wan
 
 ### Download the published release
 
-Download [CleanWin_v1.0.1.zip](https://github.com/hooman2007/cleanwin/releases/tag/v1.0.1), extract it, then run `CleanWinApp.exe` as administrator to remove packages.
-
-> **Release note:** The published v1.0.1 executable predates the latest source changes on the `main` branch. It does not include the current package-preview safeguards or the new desktop and current-account AppX inventory features. Do not use that binary for package removal; build from the current source or wait for a new release.
+Download [CleanWin_v1.0.1.zip](https://github.com/hooman2007/cleanwin/releases/tag/v1.0.1), the latest published binary release. It predates CleanWin 2.0.0 and should not be used to remove packages. CleanWin 2.0.0 is currently in development on this branch and does not yet have a published executable. Validate it on Windows 10 and 11 before creating a release.
 
 ### Build an executable from the current source
 
@@ -131,7 +129,7 @@ py cleanwin.py
 
 ### نسخهٔ منتشرشده
 
-فایل [CleanWin_v1.0.1.zip](https://github.com/hooman2007/cleanwin/releases/tag/v1.0.1) شامل نسخهٔ اجرایی قدیمی است و اصلاحات ایمنی فعلی شاخهٔ `main` را ندارد. فعلاً برای حذف برنامه‌ها از آن فایل استفاده نکنید؛ از سورس فعلی خروجی بسازید یا منتظر انتشار نسخهٔ جدید بمانید.
+فایل [CleanWin_v1.0.1.zip](https://github.com/hooman2007/cleanwin/releases/tag/v1.0.1) آخرین نسخهٔ اجرایی منتشرشده است، اما برای حذف برنامه‌ها از آن استفاده نکنید. سورس نسخهٔ ۲.۰.۰ در شاخهٔ توسعه است و هنوز فایل اجرایی منتشرشده ندارد؛ پیش از انتشار باید روی Windows 10 و 11 بررسی شود.
 
 ### مجوز
 
