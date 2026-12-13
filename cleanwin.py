@@ -5,7 +5,8 @@ import subprocess
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QMessageBox, QLineEdit, QProgressBar,
-    QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView
+    QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
+    QStackedWidget, QFrame, QGridLayout
 )
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QCursor, QIcon, QPixmap
@@ -713,12 +714,367 @@ class UnifiedMainWindow(QMainWindow):
             event.accept()
 
 
+
+class FullMainWindow(UnifiedMainWindow):
+    """Complete single-window shell with a sidebar and functional sections."""
+
+    def _build_ui(self):
+        self.resize(1180, 760)
+        self.setMinimumSize(980, 650)
+        self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "default.png")))
+        self.setStyleSheet(self.styleSheet() + """
+            QMainWindow { background: #f4f6f9; }
+            QFrame#sidebar { background: #111827; border: 0; }
+            QLabel#brand { color: #ffffff; font-size: 19px; font-weight: 700; }
+            QLabel#brandSub { color: #9ca3af; font-size: 11px; }
+            QPushButton#navButton {
+                text-align: left; background: transparent; color: #cbd5e1;
+                border: 0; border-radius: 7px; padding: 11px 12px; font-size: 13px;
+            }
+            QPushButton#navButton:hover { background: #1f2937; color: #ffffff; }
+            QPushButton#navButton:checked { background: #253248; color: #ffffff; }
+            QLabel#pageTitle { font-size: 23px; font-weight: 700; color: #111827; }
+            QLabel#pageSub { color: #6b7280; }
+            QFrame#surface { background: #ffffff; border: 1px solid #e5e7eb; border-radius: 10px; }
+            QLabel#metricValue { font-size: 27px; font-weight: 700; color: #111827; }
+            QLabel#metricTitle { color: #6b7280; font-size: 12px; }
+            QTableWidget { font-size: 12px; }
+        """)
+
+        root = QWidget()
+        outer = QHBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        self.setCentralWidget(root)
+
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("sidebar")
+        self.sidebar.setFixedWidth(220)
+        side = QVBoxLayout(self.sidebar)
+        side.setContentsMargins(14, 22, 14, 16)
+        side.setSpacing(6)
+        brand = QLabel("CleanWin")
+        brand.setObjectName("brand")
+        brand_sub = QLabel("WINDOWS APP MANAGER")
+        brand_sub.setObjectName("brandSub")
+        side.addWidget(brand)
+        side.addWidget(brand_sub)
+        side.addSpacing(24)
+
+        self.nav_buttons = {}
+        for key in ("overview", "apps", "appx", "desktop"):
+            button = QPushButton()
+            button.setObjectName("navButton")
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked=False, section=key: self._show_section(section))
+            self.nav_buttons[key] = button
+            side.addWidget(button)
+        side.addStretch()
+        for key in ("settings", "about"):
+            button = QPushButton()
+            button.setObjectName("navButton")
+            button.setCheckable(True)
+            button.clicked.connect(lambda checked=False, section=key: self._show_section(section))
+            self.nav_buttons[key] = button
+            side.addWidget(button)
+        outer.addWidget(self.sidebar)
+
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(30, 24, 30, 24)
+        layout.setSpacing(14)
+        self.page_title = QLabel()
+        self.page_title.setObjectName("pageTitle")
+        self.page_subtitle = QLabel()
+        self.page_subtitle.setObjectName("pageSub")
+        layout.addWidget(self.page_title)
+        layout.addWidget(self.page_subtitle)
+
+        self.pages = QStackedWidget()
+        layout.addWidget(self.pages, 1)
+        outer.addWidget(content, 1)
+
+        self.dashboard_page = QWidget()
+        dash = QVBoxLayout(self.dashboard_page)
+        dash.setContentsMargins(0, 8, 0, 0)
+        dash.setSpacing(16)
+        hero = QFrame()
+        hero.setObjectName("surface")
+        hero_layout = QVBoxLayout(hero)
+        hero_layout.setContentsMargins(22, 20, 22, 20)
+        self.hero_title = QLabel()
+        self.hero_title.setStyleSheet("font-size: 18px; font-weight: 650; color: #111827;")
+        self.hero_description = QLabel()
+        self.hero_description.setWordWrap(True)
+        self.hero_description.setStyleSheet("color: #6b7280;")
+        hero_layout.addWidget(self.hero_title)
+        hero_layout.addWidget(self.hero_description)
+        dash.addWidget(hero)
+
+        metrics = QGridLayout()
+        metrics.setSpacing(12)
+        self.metric_values = {}
+        for index, key in enumerate(("total", "appx_count", "desktop_count")):
+            card = QFrame()
+            card.setObjectName("surface")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(18, 15, 18, 15)
+            value = QLabel("—")
+            value.setObjectName("metricValue")
+            title = QLabel()
+            title.setObjectName("metricTitle")
+            self.metric_values[key] = (value, title)
+            card_layout.addWidget(value)
+            card_layout.addWidget(title)
+            metrics.addWidget(card, 0, index)
+        dash.addLayout(metrics)
+
+        quick = QFrame()
+        quick.setObjectName("surface")
+        quick_layout = QVBoxLayout(quick)
+        quick_layout.setContentsMargins(18, 16, 18, 16)
+        quick_title = QLabel()
+        quick_title.setStyleSheet("font-weight: 650; color: #111827;")
+        quick_layout.addWidget(quick_title)
+        quick_row = QHBoxLayout()
+        self.quick_appx = QPushButton()
+        self.quick_desktop = QPushButton()
+        self.quick_all = QPushButton()
+        self.quick_appx.clicked.connect(lambda: self._show_section("appx"))
+        self.quick_desktop.clicked.connect(lambda: self._show_section("desktop"))
+        self.quick_all.clicked.connect(lambda: self._show_section("apps"))
+        for button in (self.quick_appx, self.quick_desktop, self.quick_all):
+            button.setMinimumHeight(40)
+            quick_row.addWidget(button)
+        quick_layout.addLayout(quick_row)
+        dash.addWidget(quick)
+        dash.addStretch()
+        self.pages.addWidget(self.dashboard_page)
+
+        self.apps_page = QWidget()
+        apps_layout = QVBoxLayout(self.apps_page)
+        apps_layout.setContentsMargins(0, 4, 0, 0)
+        apps_layout.setSpacing(10)
+        toolbar = QHBoxLayout()
+        self.search_input = QLineEdit()
+        self.search_input.textChanged.connect(self._populate_table)
+        toolbar.addWidget(self.search_input, 1)
+        self.type_filter = QComboBox()
+        for value in ("all", "appx", "desktop"):
+            self.type_filter.addItem("", value)
+        self.type_filter.currentIndexChanged.connect(self._populate_table)
+        toolbar.addWidget(self.type_filter)
+        self.refresh_button = QPushButton()
+        self.refresh_button.setCursor(QCursor(Qt.PointingHandCursor))
+        self.refresh_button.clicked.connect(self.refresh_inventory)
+        toolbar.addWidget(self.refresh_button)
+        apps_layout.addLayout(toolbar)
+
+        self.scope_row = QHBoxLayout()
+        self.scope_label = QLabel()
+        self.scope_combo = QComboBox()
+        self.scope_combo.addItem("", "current")
+        self.scope_combo.addItem("", "all")
+        self.scope_combo.currentIndexChanged.connect(self._update_action)
+        self.scope_row.addWidget(self.scope_label)
+        self.scope_row.addWidget(self.scope_combo)
+        self.scope_row.addStretch()
+        apps_layout.addLayout(self.scope_row)
+        self.scope_label.hide()
+        self.scope_combo.hide()
+
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["", "", "", "", ""])
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setAlternatingRowColors(True)
+        self.table.verticalHeader().setVisible(False)
+        header_view = self.table.horizontalHeader()
+        header_view.setSectionResizeMode(0, QHeaderView.Stretch)
+        for column, width in ((1, 120), (2, 130), (3, 250), (4, 140)):
+            header_view.setSectionResizeMode(column, QHeaderView.Interactive)
+            self.table.setColumnWidth(column, width)
+        self.table.itemSelectionChanged.connect(self._update_action)
+        apps_layout.addWidget(self.table, 1)
+        footer = QHBoxLayout()
+        self.status_label = QLabel()
+        footer.addWidget(self.status_label, 1)
+        self.remove_button = QPushButton()
+        self.remove_button.setEnabled(False)
+        self.remove_button.setCursor(QCursor(Qt.PointingHandCursor))
+        self.remove_button.clicked.connect(self.remove_selected)
+        footer.addWidget(self.remove_button)
+        apps_layout.addLayout(footer)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 0)
+        self.progress_bar.hide()
+        apps_layout.addWidget(self.progress_bar)
+        self.pages.addWidget(self.apps_page)
+
+        self.settings_page = QWidget()
+        settings = QVBoxLayout(self.settings_page)
+        settings.setContentsMargins(0, 8, 0, 0)
+        settings.setSpacing(12)
+        language_card = QFrame()
+        language_card.setObjectName("surface")
+        language_layout = QVBoxLayout(language_card)
+        language_layout.setContentsMargins(20, 18, 20, 18)
+        self.language_title = QLabel()
+        self.language_title.setStyleSheet("font-weight: 650;")
+        self.language_combo = QComboBox()
+        self.language_combo.addItem("English", "en")
+        self.language_combo.addItem("فارسی", "fa")
+        self.language_combo.setCurrentIndex(0 if self.lang == "en" else 1)
+        self.language_combo.currentIndexChanged.connect(self._language_changed)
+        language_layout.addWidget(self.language_title)
+        language_layout.addWidget(self.language_combo, 0, Qt.AlignLeft)
+        settings.addWidget(language_card)
+
+        scope_card = QFrame()
+        scope_card.setObjectName("surface")
+        scope_layout = QVBoxLayout(scope_card)
+        scope_layout.setContentsMargins(20, 18, 20, 18)
+        self.settings_scope_title = QLabel()
+        self.settings_scope_title.setStyleSheet("font-weight: 650;")
+        self.settings_scope_note = QLabel()
+        self.settings_scope_note.setWordWrap(True)
+        self.settings_scope_note.setStyleSheet("color: #6b7280;")
+        self.scope_setting_combo = QComboBox()
+        self.scope_setting_combo.addItem("", "current")
+        self.scope_setting_combo.addItem("", "all")
+        self.scope_setting_combo.currentIndexChanged.connect(self._default_scope_changed)
+        scope_layout.addWidget(self.settings_scope_title)
+        scope_layout.addWidget(self.settings_scope_note)
+        scope_layout.addWidget(self.scope_setting_combo, 0, Qt.AlignLeft)
+        settings.addWidget(scope_card)
+        settings.addStretch()
+        self.pages.addWidget(self.settings_page)
+
+        self.about_page = QWidget()
+        about = QVBoxLayout(self.about_page)
+        about.setContentsMargins(0, 8, 0, 0)
+        about_card = QFrame()
+        about_card.setObjectName("surface")
+        about_card_layout = QVBoxLayout(about_card)
+        about_card_layout.setContentsMargins(22, 20, 22, 20)
+        about_card_layout.setSpacing(10)
+        self.about_name = QLabel("CleanWin 2.0.1")
+        self.about_name.setStyleSheet("font-size: 21px; font-weight: 700;")
+        self.about_description = QLabel()
+        self.about_description.setWordWrap(True)
+        self.about_description.setStyleSheet("color: #6b7280;")
+        about_card_layout.addWidget(self.about_name)
+        about_card_layout.addWidget(self.about_description)
+        about.addWidget(about_card)
+        about.addStretch()
+        self.pages.addWidget(self.about_page)
+
+        self._show_section("overview")
+
+    def _full_t(self, key):
+        values = {
+            "overview": ("Overview", "نمای کلی"),
+            "apps_menu": ("App manager", "مدیریت برنامه‌ها"),
+            "appx_menu": ("Windows apps", "برنامه‌های ویندوز"),
+            "desktop_menu": ("Desktop apps", "برنامه‌های دسکتاپ"),
+            "settings_menu": ("Settings", "تنظیمات"),
+            "about_menu": ("About", "درباره"),
+            "overview_sub": ("Your installed applications, organized in one place.", "برنامه‌های نصب‌شده را یک‌جا ببینید و مدیریت کنید."),
+            "hero_title": ("Your Windows apps", "برنامه‌های ویندوز شما"),
+            "hero_desc": ("Review installed Store and desktop apps. Choose a section to search, inspect, or uninstall an application.", "برنامه‌های فروشگاه و دسکتاپ را بررسی کنید. برای جستجو، مشاهده یا حذف یک برنامه، بخش مربوط را انتخاب کنید."),
+            "total": ("All installed apps", "همهٔ برنامه‌های نصب‌شده"),
+            "appx_count": ("Windows / Store apps", "برنامه‌های ویندوز و فروشگاه"),
+            "desktop_count": ("Desktop apps", "برنامه‌های دسکتاپ"),
+            "quick_title": ("Quick access", "دسترسی سریع"),
+            "quick_appx": ("Windows apps", "برنامه‌های ویندوز"),
+            "quick_desktop": ("Desktop apps", "برنامه‌های دسکتاپ"),
+            "quick_all": ("All apps", "همهٔ برنامه‌ها"),
+            "language_title": ("Language", "زبان"),
+            "scope_setting_title": ("Default AppX removal scope", "محدودهٔ پیش‌فرض حذف AppX"),
+            "scope_setting_note": ("Choose the default scope shown when managing a Windows app. All-account removal requires administrator access and previews exact package matches before removal.", "محدودهٔ پیش‌فرض هنگام مدیریت برنامه‌های ویندوز را انتخاب کنید. حذف از همهٔ حساب‌ها به دسترسی مدیر نیاز دارد و پیش از حذف، بسته‌های دقیق را نمایش می‌دهد."),
+            "about_desc": ("A Windows utility for reviewing and managing AppX / Store packages and installed desktop applications. Desktop apps use their registered uninstallers; CleanWin does not force-delete program files.", "ابزاری برای بررسی و مدیریت بسته‌های AppX / فروشگاه و برنامه‌های دسکتاپ. حذف برنامه‌های دسکتاپ با حذف‌کنندهٔ ثبت‌شدهٔ خودشان انجام می‌شود و CleanWin فایل برنامه‌ها را به‌زور پاک نمی‌کند."),
+            "settings_sub": ("Choose how CleanWin looks and handles Windows app removal.", "زبان برنامه و محدودهٔ پیش‌فرض حذف برنامه‌های ویندوز را تنظیم کنید."),
+            "about_sub": ("Version, purpose, and application details.", "نسخه و دربارهٔ برنامه."),
+        }
+        pair = values.get(key)
+        return (pair[0] if self.lang == "en" else pair[1]) if pair else None
+
+    def _t(self, key):
+        value = self._full_t(key)
+        return value if value is not None else super()._t(key)
+
+    def _show_section(self, section):
+        self.current_section = section
+        if section == "overview":
+            page_index, title, subtitle = 0, self._t("overview"), self._t("overview_sub")
+        elif section in ("apps", "appx", "desktop"):
+            page_index, title = 1, self._t({"apps": "apps_menu", "appx": "appx_menu", "desktop": "desktop_menu"}[section])
+            subtitle = self._t("subtitle")
+            filter_index = {"apps": 0, "appx": 1, "desktop": 2}[section]
+            self.type_filter.setCurrentIndex(filter_index)
+            if section == "appx":
+                default_scope = self.scope_setting_combo.currentIndex() if hasattr(self, "scope_setting_combo") else 0
+                self.scope_combo.setCurrentIndex(default_scope)
+        elif section == "settings":
+            page_index, title, subtitle = 2, self._t("settings_menu"), self._t("settings_sub")
+        else:
+            page_index, title, subtitle = 3, self._t("about_menu"), self._t("about_sub")
+        self.pages.setCurrentIndex(page_index)
+        self.page_title.setText(title)
+        self.page_subtitle.setText(subtitle)
+        for key, button in self.nav_buttons.items():
+            button.setChecked(key == section)
+
+    def _default_scope_changed(self, index):
+        self.scope_combo.setCurrentIndex(index)
+
+    def _update_dashboard_stats(self):
+        appx_count = sum(1 for app in self._apps if app.get("kind") == "appx")
+        desktop_count = len(self._apps) - appx_count
+        for key, count in (("total", len(self._apps)), ("appx_count", appx_count), ("desktop_count", desktop_count)):
+            self.metric_values[key][0].setText(str(count))
+
+    def _apply_language(self):
+        super()._apply_language()
+        nav = {
+            "overview": self._t("overview"), "apps": self._t("apps_menu"),
+            "appx": self._t("appx_menu"), "desktop": self._t("desktop_menu"),
+            "settings": self._t("settings_menu"), "about": self._t("about_menu"),
+        }
+        for key, button in self.nav_buttons.items():
+            button.setText(nav[key])
+        self.hero_title.setText(self._t("hero_title"))
+        self.hero_description.setText(self._t("hero_desc"))
+        self.metric_values["total"][1].setText(self._t("total"))
+        self.metric_values["appx_count"][1].setText(self._t("appx_count"))
+        self.metric_values["desktop_count"][1].setText(self._t("desktop_count"))
+        self.quick_title.setText(self._t("quick_title"))
+        self.quick_appx.setText(self._t("quick_appx"))
+        self.quick_desktop.setText(self._t("quick_desktop"))
+        self.quick_all.setText(self._t("quick_all"))
+        self.language_title.setText(self._t("language_title"))
+        self.settings_scope_title.setText(self._t("scope_setting_title"))
+        self.settings_scope_note.setText(self._t("scope_setting_note"))
+        self.scope_setting_combo.setItemText(0, self._t("current"))
+        self.scope_setting_combo.setItemText(1, self._t("all_accounts"))
+        self.about_description.setText(self._t("about_desc"))
+        self._show_section(getattr(self, "current_section", "overview"))
+        self._update_dashboard_stats()
+
+    def _scan_part_done(self):
+        super()._scan_part_done()
+        if self._scan_pending == 0:
+            self._update_dashboard_stats()
+
+
+
 def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     from PyQt5.QtCore import QLocale
     language = "fa" if QLocale.system().name().lower().startswith("fa") else "en"
-    win = UnifiedMainWindow(language)
+    win = FullMainWindow(language)
     win.show()
     sys.exit(app.exec())
 
