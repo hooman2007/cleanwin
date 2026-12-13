@@ -37,7 +37,8 @@ $ErrorActionPreference = 'Stop'
 $roots = @(
     @{ Path = 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = 'machine' },
     @{ Path = 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = 'machine' },
-    @{ Path = 'Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = 'current user' }
+    @{ Path = 'Registry::HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = 'current user' },
+    @{ Path = 'Registry::HKEY_CURRENT_USER\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'; Scope = 'current user' }
 )
 $items = [System.Collections.Generic.List[object]]::new()
 foreach ($root in $roots) {
@@ -108,7 +109,7 @@ $process = Start-Process @start
     def run(self):
         try:
             completed = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", self._script()],
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", self._script()],
                 capture_output=True,
                 text=True,
                 timeout=900,
