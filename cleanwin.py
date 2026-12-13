@@ -965,8 +965,17 @@ class FullMainWindow(UnifiedMainWindow):
         self.about_description = QLabel()
         self.about_description.setWordWrap(True)
         self.about_description.setStyleSheet("color: #6b7280;")
+        self.about_developer = QLabel()
+        self.about_website = QLabel('<a href="https://hoomanmoezzi.ir">https://hoomanmoezzi.ir</a>')
+        self.about_email = QLabel('<a href="mailto:moezzi.hooman@gmail.com">moezzi.hooman@gmail.com</a>')
+        for link in (self.about_website, self.about_email):
+            link.setOpenExternalLinks(True)
+            link.setTextFormat(Qt.RichText)
         about_card_layout.addWidget(self.about_name)
         about_card_layout.addWidget(self.about_description)
+        about_card_layout.addWidget(self.about_developer)
+        about_card_layout.addWidget(self.about_website)
+        about_card_layout.addWidget(self.about_email)
         about.addWidget(about_card)
         about.addStretch()
         self.pages.addWidget(self.about_page)
@@ -994,7 +1003,8 @@ class FullMainWindow(UnifiedMainWindow):
             "language_title": ("Language", "زبان"),
             "scope_setting_title": ("Default AppX removal scope", "محدودهٔ پیش‌فرض حذف AppX"),
             "scope_setting_note": ("Choose the default scope shown when managing a Windows app. All-account removal requires administrator access and previews exact package matches before removal.", "محدودهٔ پیش‌فرض هنگام مدیریت برنامه‌های ویندوز را انتخاب کنید. حذف از همهٔ حساب‌ها به دسترسی مدیر نیاز دارد و پیش از حذف، بسته‌های دقیق را نمایش می‌دهد."),
-            "about_desc": ("A Windows utility for reviewing and managing AppX / Store packages and installed desktop applications. Desktop apps use their registered uninstallers; CleanWin does not force-delete program files.", "ابزاری برای بررسی و مدیریت بسته‌های AppX / فروشگاه و برنامه‌های دسکتاپ. حذف برنامه‌های دسکتاپ با حذف‌کنندهٔ ثبت‌شدهٔ خودشان انجام می‌شود و CleanWin فایل برنامه‌ها را به‌زور پاک نمی‌کند."),
+            "about_desc": ("CleanWin helps you review and remove built-in Windows apps and manage installed AppX and desktop applications.", "کلین‌وین برای بررسی و حذف برنامه‌های داخلی ویندوز و مدیریت برنامه‌های AppX و دسکتاپ استفاده می‌شود."),
+            "developer_line": ("Developer: Hooman Moezzi Azimi", "توسعه‌دهنده: Hooman Moezzi Azimi"),
             "settings_sub": ("Choose how CleanWin looks and handles Windows app removal.", "زبان برنامه و محدودهٔ پیش‌فرض حذف برنامه‌های ویندوز را تنظیم کنید."),
             "about_sub": ("Version, purpose, and application details.", "نسخه و دربارهٔ برنامه."),
         }
@@ -1060,6 +1070,7 @@ class FullMainWindow(UnifiedMainWindow):
         self.scope_setting_combo.setItemText(0, self._t("current"))
         self.scope_setting_combo.setItemText(1, self._t("all_accounts"))
         self.about_description.setText(self._t("about_desc"))
+        self.about_developer.setText(self._t("developer_line"))
         self._show_section(getattr(self, "current_section", "overview"))
         self._update_dashboard_stats()
 
