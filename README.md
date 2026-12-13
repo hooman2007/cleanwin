@@ -14,8 +14,8 @@ CleanWin provides a graphical way to review and remove built-in Windows AppX pac
 
 Built-in AppX removal requires administrator privileges. CleanWin previews exact package matches and asks for confirmation before removal.
 
-- AppX packages selected in the main window are removed for all user accounts; matching provisioned packages are also removed from the running Windows image so they will not be installed for newly created accounts.
-- The full installed AppX list can be searched and removed from the current account only; Windows frameworks and protected system packages are hidden from that list.
+- AppX removal defaults to the current account. The selected app can optionally be removed for all accounts and from the active Windows image, so it will not be installed for new profiles; this requires administrator access and an exact-match preview.
+- Windows frameworks and protected system packages are excluded from the installed AppX inventory.
 - Traditional desktop apps are listed from the current user's and computer-wide Windows uninstall registry entries. CleanWin runs the registered uninstaller and may request administrator approval for computer-wide apps.
 - Some desktop uninstallers need interactive steps or cannot be safely parsed. CleanWin reports those cases and directs the user to Windows Settings.
 - CleanWin does not force-delete leftover files or registry entries. Use each application's uninstaller and review its prompts.
@@ -24,9 +24,9 @@ Review the package list before confirming. Removing Windows packages may affect 
 
 ### Features
 
-- 28 curated built-in AppX entries with icons and English/Persian descriptions
-- One minimal window for installed AppX and traditional desktop applications
-- Search, type filters, and per-app removal scope in the same inventory
+- A single, searchable inventory for installed AppX and traditional desktop applications
+- App type and install scope shown in the same table
+- Current-account AppX removal by default, with an explicit all-accounts option
 - English and Persian interface with right-to-left layout support
 - Search by app name or description in either language
 - Preview of the exact package matches before removal
@@ -104,19 +104,17 @@ CleanWin یک ابزار فارسی و انگلیسی برای حذف برنام
 
 ### نکات مهم پیش از حذف
 
-- حذف AppX داخلی به دسترسی مدیر نیاز دارد؛ نام دقیق بسته‌های پیدا‌شده پیش از حذف نمایش داده می‌شود و تأیید گرفته می‌شود.
-- بسته‌های انتخاب‌شده در پنجرهٔ اصلی از همهٔ حساب‌های فعلی حذف می‌شوند؛ بسته‌های Provisioned نیز از تصویر فعال ویندوز برداشته می‌شوند تا برای حساب‌های جدید نصب نشوند.
-- برنامه‌های دسکتاپ از فهرست حذف ویندوز خوانده می‌شوند و با حذف‌کنندهٔ رسمی خودشان حذف می‌شوند. برای نصب‌های سراسری ممکن است تأیید دسترسی مدیر لازم باشد.
-- بعضی حذف‌کننده‌ها مراحل تعاملی دارند یا فرمانشان قابل اجرای امن نیست؛ در این حالت از تنظیمات ویندوز استفاده کنید.
+- همهٔ برنامه‌های AppX و دسکتاپ در یک فهرست جستجوپذیر نمایش داده می‌شوند؛ نوع برنامه و محدودهٔ نصب هم در همان صفحه دیده می‌شود.
+- حذف AppX به‌طور پیش‌فرض فقط برای حساب فعلی است. گزینهٔ حذف از همهٔ حساب‌ها و پروفایل‌های جدید جداگانه انتخاب می‌شود، به دسترسی مدیر نیاز دارد و پیش از اجرا بسته‌های دقیق را نمایش می‌دهد.
+- چارچوب‌های ویندوز و بسته‌های سیستمی محافظت‌شده از فهرست AppX کنار گذاشته می‌شوند.
+- برنامه‌های دسکتاپ با حذف‌کنندهٔ رسمی خودشان حذف می‌شوند؛ بعضی حذف‌کننده‌ها نیاز به مراحل دستی در تنظیمات ویندوز دارند.
 - CleanWin فایل‌ها و کلیدهای رجیستری باقی‌مانده را به‌زور حذف نمی‌کند.
 
 فهرست بسته‌ها را پیش از تأیید بررسی کنید؛ حذف بعضی برنامه‌های ویندوز ممکن است روی کاربران دیگر یا قابلیت‌های سیستم اثر بگذارد.
 
 ### مدیریت برنامه‌های دسکتاپ
 
-در پنجرهٔ اصلی گزینهٔ «مدیریت برنامه‌های دسکتاپ» را بزنید. گزینهٔ «مدیریت همهٔ بسته‌های AppX» فهرست بسته‌های قابل‌حذف حساب فعلی را نشان می‌دهد؛ بسته‌های سیستمی و چارچوب‌های ضروری از آن فهرست کنار گذاشته می‌شوند. این بخش روی حساب‌های دیگر یا بسته‌های Provisioned اثری ندارد.
-
-فهرست برنامه‌های دسکتاپ شامل نام، نسخه، ناشر و محدودهٔ نصب برنامه‌های ثبت‌شده در ویندوز است. برنامهٔ انتخابی فقط پس از تأیید با حذف‌کنندهٔ خودش اجرا می‌شود؛ برای نصب‌های سراسری ممکن است پنجرهٔ تأیید مدیر ویندوز باز شود.
+همهٔ برنامه‌های AppX و دسکتاپ در همان پنجرهٔ اصلی فهرست می‌شوند. می‌توانید جستجو کنید، نوع برنامه را فیلتر کنید و برنامه را همان‌جا انتخاب و حذف کنید. محدودهٔ حذف AppX هنگام انتخاب برنامه در همین صفحه مشخص می‌شود؛ حذف برنامه‌های دسکتاپ با حذف‌کنندهٔ ثبت‌شدهٔ خودشان انجام می‌شود.
 
 ### اجرا از سورس
 
