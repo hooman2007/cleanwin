@@ -1064,7 +1064,7 @@ class FullMainWindow(UnifiedMainWindow):
             "catalog_remove": ("Remove selected apps", "حذف برنامه‌های انتخاب‌شده"),
             "guide_menu": ("Usage guide", "راهنمای استفاده"),
             "guide_sub": ("How to review and remove Windows apps safely.", "روش بررسی و حذف برنامه‌های ویندوز."),
-            "guide_content": ("1. Open Built-in app cleanup and select the Windows apps you want to remove.\\n\\n2. Select all only after reviewing the list.\\n\\n3. Choose Remove selected apps. CleanWin previews the exact installed and provisioned package matches first.\\n\\n4. Review the package list and confirm. Removal requires administrator access and affects all Windows accounts. Provisioned packages will not be installed for new profiles.\\n\\n5. Use App manager to review all installed applications, or open Windows apps and Desktop apps for separate lists.", "۱. بخش پاک‌سازی برنامه‌های داخلی را باز و برنامه‌های موردنظر را انتخاب کنید.\\n\\n۲. انتخاب همه را فقط پس از بررسی فهرست انجام دهید.\\n\\n۳. حذف برنامه‌های انتخاب‌شده را بزنید؛ CleanWin ابتدا بسته‌های دقیق نصب‌شده و آماده‌سازی‌شده را پیش‌نمایش می‌کند.\\n\\n۴. فهرست را بررسی و تأیید کنید. حذف به دسترسی مدیر نیاز دارد و روی همهٔ حساب‌ها اثر می‌گذارد؛ بسته‌های آماده‌سازی‌شده برای پروفایل‌های جدید نصب نخواهند شد.\\n\\n۵. برای فهرست کامل از مدیریت برنامه‌ها و برای فهرست‌های جدا از برنامه‌های ویندوز و دسکتاپ استفاده کنید."),
+            "guide_content": ("1. Open Built-in app cleanup and select the Windows apps you want to remove.\n\n2. Select all only after reviewing the list.\\n\\n3. Choose Remove selected apps. CleanWin previews the exact installed and provisioned package matches first.\\n\\n4. Review the package list and confirm. Removal requires administrator access and affects all Windows accounts. Provisioned packages will not be installed for new profiles.\\n\\n5. Use App manager to review all installed applications, or open Windows apps and Desktop apps for separate lists.", "۱. بخش پاک‌سازی برنامه‌های داخلی را باز و برنامه‌های موردنظر را انتخاب کنید.\\n\\n۲. انتخاب همه را فقط پس از بررسی فهرست انجام دهید.\\n\\n۳. حذف برنامه‌های انتخاب‌شده را بزنید؛ CleanWin ابتدا بسته‌های دقیق نصب‌شده و آماده‌سازی‌شده را پیش‌نمایش می‌کند.\\n\\n۴. فهرست را بررسی و تأیید کنید. حذف به دسترسی مدیر نیاز دارد و روی همهٔ حساب‌ها اثر می‌گذارد؛ بسته‌های آماده‌سازی‌شده برای پروفایل‌های جدید نصب نخواهند شد.\\n\\n۵. برای فهرست کامل از مدیریت برنامه‌ها و برای فهرست‌های جدا از برنامه‌های ویندوز و دسکتاپ استفاده کنید."),
             "apps_menu": ("App manager", "مدیریت برنامه‌ها"),
             "appx_menu": ("Windows apps", "برنامه‌های ویندوز"),
             "desktop_menu": ("Desktop apps", "برنامه‌های دسکتاپ"),
@@ -1165,7 +1165,7 @@ class FullMainWindow(UnifiedMainWindow):
             card_layout.addWidget(description, 1)
             card_layout.addWidget(button, 0, Qt.AlignLeft)
             layout.addWidget(card, index // 2, index % 2)
-            self.action_controls[title_key] = (title, description, description_key)
+            self.action_controls[title_key] = (title, description, button, description_key)
         layout.setRowStretch((len(actions) + 1) // 2, 1)
         return page
 
@@ -1217,9 +1217,10 @@ class FullMainWindow(UnifiedMainWindow):
         self.catalog_select_all.setText(self._t("select_all"))
         self.catalog_remove.setText(self._t("catalog_remove"))
         self.guide_content.setText(self._t("guide_content"))
-        for key, (title, description, button) in self.action_controls.items():
+        for key, (title, description, action_button, description_key) in self.action_controls.items():
             title.setText(self._t(key))
-            description.setText(self._t(button))
+            description.setText(self._t(description_key))
+            action_button.setText(self._t(key))
         self._populate_catalog_cards()
         self._show_section(getattr(self, "current_section", "overview"))
         self._update_dashboard_stats()
