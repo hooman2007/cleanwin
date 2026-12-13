@@ -8,24 +8,23 @@ A bilingual (English/Persian) Windows utility for reviewing and removing selecte
 
 ### What CleanWin does
 
-CleanWin provides a graphical way to review a curated list of built-in Windows apps and remove matching AppX packages. It is built with Python and PyQt5.
-
-CleanWin manages AppX packages only. It does not uninstall traditional Win32 desktop applications.
+CleanWin provides a graphical way to review and remove built-in Windows AppX packages and traditional desktop applications (Win32/MSI). It is built with Python and PyQt5. Desktop applications are removed through their registered Windows or vendor uninstaller; CleanWin does not delete program folders or registry keys.
 
 ### Important: removal scope
 
-Removing apps requires administrator privileges. Before removal, CleanWin searches for exact configured package identities, shows the package matches, and asks for confirmation.
+Built-in AppX removal requires administrator privileges. CleanWin previews exact package matches and asks for confirmation before removal.
 
-- Installed packages are removed for all user accounts on the computer.
-- Provisioned packages are removed from the running Windows image, so they will not be installed for newly created accounts.
-- Provisioned-package removal does not itself remove an app from existing accounts.
-- Package names vary between Windows editions and versions. If no exact match is found, CleanWin reports that nothing was removed.
+- AppX packages selected in the main window are removed for all user accounts; matching provisioned packages are also removed from the running Windows image so they will not be installed for newly created accounts.
+- Traditional desktop apps are listed from the current user's and computer-wide Windows uninstall registry entries. CleanWin runs the registered uninstaller and may request administrator approval for computer-wide apps.
+- Some desktop uninstallers need interactive steps or cannot be safely parsed. CleanWin reports those cases and directs the user to Windows Settings.
+- CleanWin does not force-delete leftover files or registry entries. Use each application's uninstaller and review its prompts.
 
 Review the package list before confirming. Removing Windows packages may affect other users or system features.
 
 ### Features
 
-- 28 curated app entries with icons and English/Persian descriptions
+- 28 curated built-in AppX entries with icons and English/Persian descriptions
+- Searchable inventory of traditional desktop applications with version, publisher, and install scope
 - English and Persian interface with right-to-left layout support
 - Search by app name or description in either language
 - Preview of the exact package matches before removal
@@ -77,7 +76,8 @@ The executable is created at `dist/CleanWinApp.exe`.
 ### Repository structure
 
 ```text
-cleanwin.py              Application source
+cleanwin.py              Main application source
+desktop_apps.py          Desktop app inventory and uninstall dialog
 Version.txt              Windows executable version metadata
 icons/                   App and interface icons
 screenshots/             README screenshots
@@ -97,17 +97,21 @@ This project is released under the [MIT License](LICENSE).
 
 ### معرفی
 
-CleanWin یک برنامهٔ ویندوزی با رابط فارسی و انگلیسی است که بسته‌های AppX مربوط به تعدادی از برنامه‌های داخلی ویندوز را پیدا می‌کند و امکان حذف آن‌ها را می‌دهد. برنامه با Python و PyQt5 ساخته شده است. برنامه‌های دسکتاپ معمولی Win32 را حذف نمی‌کند.
+CleanWin یک ابزار فارسی و انگلیسی برای حذف برنامه‌های داخلی ویندوز (AppX) و برنامه‌های دسکتاپ معمولی (Win32/MSI) است. برنامه‌های دسکتاپ با حذف‌کنندهٔ رسمی خودشان حذف می‌شوند؛ CleanWin پوشه‌ها یا کلیدهای رجیستری باقی‌مانده را به‌زور پاک نمی‌کند.
 
 ### نکات مهم پیش از حذف
 
-- حذف بسته‌ها به اجرای برنامه با دسترسی مدیر نیاز دارد.
-- پیش از حذف، نام دقیق بسته‌های پیدا‌شده نمایش داده می‌شود و تأیید کاربر گرفته می‌شود.
-- بسته‌های نصب‌شده برای همهٔ حساب‌های کاربری رایانه حذف می‌شوند.
-- بسته‌های Provisioned از تصویر فعال ویندوز حذف می‌شوند تا برای حساب‌های جدید نصب نشوند؛ این کار به‌تنهایی برنامه را از حساب‌های موجود حذف نمی‌کند.
-- نام بسته‌ها در نسخه‌های مختلف ویندوز ممکن است فرق کند. اگر تطبیق دقیق پیدا نشود، برنامه اعلام می‌کند چیزی حذف نشده است.
+- حذف AppX داخلی به دسترسی مدیر نیاز دارد؛ نام دقیق بسته‌های پیدا‌شده پیش از حذف نمایش داده می‌شود و تأیید گرفته می‌شود.
+- بسته‌های انتخاب‌شده در پنجرهٔ اصلی از همهٔ حساب‌های فعلی حذف می‌شوند؛ بسته‌های Provisioned نیز از تصویر فعال ویندوز برداشته می‌شوند تا برای حساب‌های جدید نصب نشوند.
+- برنامه‌های دسکتاپ از فهرست حذف ویندوز خوانده می‌شوند و با حذف‌کنندهٔ رسمی خودشان حذف می‌شوند. برای نصب‌های سراسری ممکن است تأیید دسترسی مدیر لازم باشد.
+- بعضی حذف‌کننده‌ها مراحل تعاملی دارند یا فرمانشان قابل اجرای امن نیست؛ در این حالت از تنظیمات ویندوز استفاده کنید.
+- CleanWin فایل‌ها و کلیدهای رجیستری باقی‌مانده را به‌زور حذف نمی‌کند.
 
 فهرست بسته‌ها را پیش از تأیید بررسی کنید؛ حذف بعضی برنامه‌های ویندوز ممکن است روی کاربران دیگر یا قابلیت‌های سیستم اثر بگذارد.
+
+### مدیریت برنامه‌های دسکتاپ
+
+در پنجرهٔ اصلی گزینهٔ «مدیریت برنامه‌های دسکتاپ» را بزنید. فهرست شامل نام، نسخه، ناشر و محدودهٔ نصب برنامه‌های ثبت‌شده در ویندوز است. برنامهٔ انتخابی فقط پس از تأیید با حذف‌کنندهٔ خودش اجرا می‌شود؛ برای نصب‌های سراسری ممکن است پنجرهٔ تأیید مدیر ویندوز باز شود.
 
 ### اجرا از سورس
 
