@@ -6,7 +6,7 @@ from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QTextEdit, QDialog, QAction, QMessageBox,
     QDialogButtonBox, QLineEdit, QCheckBox, QScrollArea, QProgressBar, QGridLayout,
-    QComboBox, QTableWidget, QTableWidgetItem, QHeaderView
+    QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView
 )
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtGui import QFont, QCursor, QIcon, QPixmap
@@ -829,6 +829,7 @@ class UnifiedMainWindow(QMainWindow):
         self._apps = []
         self._active_tasks = []
         self._scan_pending = 0
+        self._refresh_requested = False
         self._programs_by_package = {item["powershell_name"].casefold(): item for item in PROGRAMS}
         self.setWindowTitle("CleanWin 2.0.1")
         self.setMinimumSize(840, 580)
@@ -1025,6 +1026,15 @@ class UnifiedMainWindow(QMainWindow):
         if task in self._active_tasks:
             self._active_tasks.remove(task)
         self._update_busy_state()
+        if not self._active_tasks and self._refresh_requested:
+            self._refresh_requested = False
+            self.refresh_inventory()
+
+    def _queue_inventory_refresh(self):
+        self._refresh_requested = True
+        if not self._active_tasks:
+            self._refresh_requested = False
+            self.refresh_inventory()
 
     def _update_busy_state(self):
         busy = any(task.isRunning() for task in self._active_tasks)
@@ -1232,7 +1242,7 @@ class UnifiedMainWindow(QMainWindow):
     def _current_appx_done(self, success, payload):
         if success and payload and payload.get("success"):
             QMessageBox.information(self, self._t("remove"), self._t("removed"))
-            self.refresh_inventory()
+            self._queue_inventory_refresh()
         else:
             QMessageBox.critical(self, self._t("failed"), str(payload))
             self.status_label.setText(self._t("failed"))
@@ -1245,7 +1255,7 @@ class UnifiedMainWindow(QMainWindow):
         code = int(payload.get("exit_code", -1))
         if code in (0, 3010, 1641):
             QMessageBox.information(self, self._t("remove"), self._t("restart") if code in (3010, 1641) else self._t("removed"))
-            self.refresh_inventory()
+            self._queue_inventory_refresh()
         else:
             QMessageBox.warning(self, self._t("failed"), f"{self._t('failed')} (exit code {code})")
             self.status_label.setText(self._t("failed"))
@@ -1263,7 +1273,7 @@ class UnifiedMainWindow(QMainWindow):
             ))
         else:
             QMessageBox.information(self, self._t("remove"), self._t("removed"))
-        self.refresh_inventory()
+        self._queue_inventory_refresh()
 
     def closeEvent(self, event):
         if any(task.isRunning() for task in self._active_tasks):
