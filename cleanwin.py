@@ -190,7 +190,7 @@ class AboutDialog(QDialog):
         header_layout.setContentsMargins(10, 5, 10, 5)
         title_icon = QLabel()
         title_icon.setPixmap(QPixmap(os.path.join(ICONS_DIR, "default.png")).scaled(48, 48, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        title_label = QLabel("<b>CleanWin v1.0.1</b>")
+        title_label = QLabel("<b>CleanWin v2.0.0</b>")
         title_label.setFont(QFont("Segoe UI", 20, QFont.Bold))
         title_label.setStyleSheet("color: #ffffff; padding: 8px;")
         if lang == "fa":
@@ -414,7 +414,7 @@ class MainWindow(QMainWindow):
         self._pending_selection = None
         self._worker = None
         self._workers = []
-        self.setWindowTitle("CleanWin v1.0.1")
+        self.setWindowTitle("CleanWin v2.0.0")
         self.setMinimumSize(1200, 900)
         self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "default.png")))
         if lang == "fa":
@@ -438,7 +438,7 @@ class MainWindow(QMainWindow):
         header_layout.setContentsMargins(10, 5, 10, 5)
         title_icon = QLabel()
         title_icon.setPixmap(QPixmap(os.path.join(ICONS_DIR, "default.png")).scaled(48, 48, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        title_label = QLabel("CleanWin v1.0.1" if self.lang == "en" else "کلین‌وین نسخه ۱.۰.۱")
+        title_label = QLabel("CleanWin v2.0.0" if self.lang == "en" else "کلین‌وین نسخه ۲.۰.۰")
         title_label.setFont(QFont("Segoe UI", 20, QFont.Bold))
         title_label.setStyleSheet("color: #ffffff; padding: 8px;")
         if self.lang == "fa":
