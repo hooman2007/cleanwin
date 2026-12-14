@@ -1,138 +1,126 @@
-# CleanWin
+<p align="center">
+  <img src="https://raw.githubusercontent.com/hooman2007/cleanwin/v2.0.2/icons/cleanwin.png" width="116" alt="CleanWin CW logo">
+</p>
 
-CleanWin 2.0.0 is a bilingual Windows utility for managing built-in AppX packages and installed desktop applications.
+<h1 align="center">CleanWin</h1>
 
-[English](#english) · [فارسی](#فارسی) · [Latest release](https://github.com/hooman2007/cleanwin/releases)
+<p align="center">Review and manage installed Windows apps from one window.</p>
 
-## English
+<p align="center">
+  <a href="https://github.com/hooman2007/cleanwin/releases/download/v2.0.2/CleanWin-2.0.2-Windows-x64.zip"><strong>Download v2.0.2 for Windows x64</strong></a> ·
+  <a href="https://github.com/hooman2007/cleanwin/releases/tag/v2.0.2">Release notes</a> ·
+  <a href="#persian">راهنمای فارسی</a>
+</p>
 
-### What CleanWin does
+## Get started
 
-CleanWin provides a graphical way to review and remove built-in Windows AppX packages and traditional desktop applications (Win32/MSI). It is built with Python and PyQt5. Desktop applications are removed through their registered Windows or vendor uninstaller; CleanWin does not delete program folders or registry keys.
+1. Download the ZIP from [GitHub Releases](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.2) and extract it.
+2. Run `CleanWin.exe` on Windows 10 or 11 (64-bit). The packaged build includes its Python dependencies.
+3. Open **Installed Apps**, search or filter the list, and select the apps you want to review.
+4. Open **Preview** to inspect your selection. Use **Uninstall Selected** and confirm only after checking the exact selection and removal scope.
 
-### Important: removal scope
-
-Built-in AppX removal requires administrator privileges. CleanWin previews exact package matches and asks for confirmation before removal.
-
-- AppX packages selected in the main window are removed for all user accounts; matching provisioned packages are also removed from the running Windows image so they will not be installed for newly created accounts.
-- The full installed AppX list can be searched and removed from the current account only; Windows frameworks and protected system packages are hidden from that list.
-- Traditional desktop apps are listed from the current user's and computer-wide Windows uninstall registry entries. CleanWin runs the registered uninstaller and may request administrator approval for computer-wide apps.
-- Some desktop uninstallers need interactive steps or cannot be safely parsed. CleanWin reports those cases and directs the user to Windows Settings.
-- CleanWin does not force-delete leftover files or registry entries. Use each application's uninstaller and review its prompts.
-
-Review the package list before confirming. Removing Windows packages may affect other users or system features.
-
-### Features
-
-- 28 curated built-in AppX entries with icons and English/Persian descriptions
-- Searchable inventory of installed AppX packages for the current account
-- Searchable inventory of traditional desktop applications with version, publisher, and install scope
-- English and Persian interface with right-to-left layout support
-- Search by app name or description in either language
-- Preview of the exact package matches before removal
-- Per-package success and error reporting
-- Background package processing so the interface remains responsive
-
-### Screenshots
-
-> These screenshots show the earlier v1.0.1 interface; the 2.0.0 release adds separate installed-app managers.
-
-**Main window**
-
-![CleanWin main window](screenshots/main_window.png)
-
-**About dialog**
-
-![CleanWin about dialog](screenshots/about_dialog.png)
-
-### Requirements
-
-- Windows 10 or Windows 11, 64-bit
-- Python 3.13 or newer for development
-- PyQt5 5.15.10
-
-### Run from source
+The file is **unsigned**. The ZIP includes `SHA256SUMS.txt` for the executable. To verify the ZIP itself, compare the result of the following command with the digest shown under **Assets** on the release page.
 
 ```powershell
-git clone https://github.com/hooman2007/cleanwin.git
-cd cleanwin
-py -m pip install -r requirements.txt
-py cleanwin.py
+Get-FileHash -Algorithm SHA256 -LiteralPath '.\CleanWin-2.0.2-Windows-x64.zip'
 ```
 
-The interface can be opened normally. Run CleanWin as administrator to use the curated all-user AppX removal flow. Current-account AppX removals do not require administrator access; computer-wide desktop uninstallers may request approval through Windows UAC.
+SHA-256 for the v2.0.2 Windows ZIP: `09025ca60f18f8b05355217da8bcb8ffab233913f5d0faddd5ad89ffe6f1bde1`.
 
-### Download the published release
+## What’s in v2.0.2
 
-Download [CleanWin-v2.0.0-Windows-x64.zip](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.0), extract it, and run CleanWinApp.exe. The v1.0.1 binary is obsolete and should not be used for package removal.
+- **Overview:** Counts for managed apps, Microsoft Store packages and desktop apps, plus shortcuts to common tasks.
+- **Installed Apps:** Search by app or publisher, filter by app type, sort the list, and preview single or multiple selections. The table shows version, publisher, status, size and install date when available.
+- **Built-in Apps:** Review recognized Windows packages and preview exact matches before removing them. **Safe Select** marks recognized removable built-in apps for review.
+- **Startup, Cleanup and Tools:** Shortcuts to Windows Startup Apps, Storage, Disk Cleanup, Task Manager, Installed Apps settings and Windows Update.
+- **Languages:** English, Persian, French and Spanish. Persian uses a right-to-left layout. Change the language from the drop-down at the top or in Settings.
+- **Branding and fixes:** New CW icon, readable publisher names where Windows provides suitable metadata, and corrected handling of desktop uninstallers that take no arguments.
 
-### Build an executable from the current source
+## Screenshots
+
+Screenshots show v2.0.2 rendered with sample inventory. The app reads your installed software when opened.
+
+| Installed Apps | Overview |
+| --- | --- |
+| ![Installed Apps in CleanWin 2.0.2](docs/installed-apps-2.0.2.png) | ![Overview in CleanWin 2.0.2](docs/overview-2.0.2.png) |
+
+## What removal affects
+
+| Action | Scope |
+| --- | --- |
+| AppX / Microsoft Store, current-account scope | Removes the app from the current Windows account. This is the default setting and the scope used for Store apps in a multi-app uninstall. |
+| AppX, all-accounts scope, including the Built-in Apps removal flow | Requires administrator access. The exact installed and provisioned package matches are shown before confirmation. Removing a provisioned package can also affect newly created accounts. |
+| Desktop app (Win32/MSI) | Launches the registered Windows or vendor uninstaller. Computer-wide installs may prompt for elevation. Follow the uninstaller's prompts. |
+| Cleanup shortcuts | Open Windows tools, which provide their own review and confirmation controls. |
+
+Windows frameworks and protected system packages are filtered out of the Store inventory. CleanWin does not force-delete leftover program folders or registry keys.
+
+## Frequently asked questions
+
+**Why are some values shown as a dash?** Windows or the installer may not provide a usable publisher, install date or size. The reported total size sums the available installer estimates and is not a measurement of disk space you will recover.
+
+**Why did a desktop app stay installed?** Its uninstaller may require input or a restart. Refresh the list after it finishes. If CleanWin cannot run the registered command, try uninstalling from Windows **Settings → Apps**.
+
+**Where can I report a bug?** Include your Windows version, CleanWin version, language, app type, steps to reproduce, and any visible error. [Open a GitHub issue](https://github.com/hooman2007/cleanwin/issues/new)
+
+## Build v2.0.2 from source
+
+The tag points to the exact source used for the published build. The commands below require Git, Windows x64 and Python 3.13. The Windows build uses PyQt5 5.15.10 and PyInstaller.
 
 ```powershell
-py -m pip install PyInstaller
-py -m PyInstaller --noconfirm --onefile --windowed --icon "icons/default.png" --add-data "icons;icons" --version-file "Version.txt" --name "CleanWinApp" cleanwin.py
+git clone --branch v2.0.2 https://github.com/hooman2007/cleanwin.git
+Set-Location cleanwin
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe cleanwin.py
 ```
 
-The executable is created at `dist/CleanWinApp.exe`.
-
-### Repository structure
-
-```text
-cleanwin.py              Main application source
-desktop_apps.py          Desktop app inventory and uninstall dialog
-Version.txt              Windows executable version metadata
-requirements.txt         Pinned Python dependencies
-icons/                   App and interface icons
-screenshots/             README screenshots
-README.md                Project documentation
-LICENSE                  MIT license
-```
-
-### Contributing
-
-Issues and pull requests are welcome. For a change, include a short description of the behavior changed and the Windows/Python versions you used.
-
-### License
-
-This project is released under the [MIT License](LICENSE).
-
-## فارسی
-
-### معرفی
-
-CleanWin یک ابزار فارسی و انگلیسی برای حذف برنامه‌های داخلی ویندوز (AppX) و برنامه‌های دسکتاپ معمولی (Win32/MSI) است. برنامه‌های دسکتاپ با حذف‌کنندهٔ رسمی خودشان حذف می‌شوند؛ CleanWin پوشه‌ها یا کلیدهای رجیستری باقی‌مانده را به‌زور پاک نمی‌کند.
-
-### نکات مهم پیش از حذف
-
-- حذف AppX داخلی به دسترسی مدیر نیاز دارد؛ نام دقیق بسته‌های پیدا‌شده پیش از حذف نمایش داده می‌شود و تأیید گرفته می‌شود.
-- بسته‌های انتخاب‌شده در پنجرهٔ اصلی از همهٔ حساب‌های فعلی حذف می‌شوند؛ بسته‌های Provisioned نیز از تصویر فعال ویندوز برداشته می‌شوند تا برای حساب‌های جدید نصب نشوند.
-- برنامه‌های دسکتاپ از فهرست حذف ویندوز خوانده می‌شوند و با حذف‌کنندهٔ رسمی خودشان حذف می‌شوند. برای نصب‌های سراسری ممکن است تأیید دسترسی مدیر لازم باشد.
-- بعضی حذف‌کننده‌ها مراحل تعاملی دارند یا فرمانشان قابل اجرای امن نیست؛ در این حالت از تنظیمات ویندوز استفاده کنید.
-- CleanWin فایل‌ها و کلیدهای رجیستری باقی‌مانده را به‌زور حذف نمی‌کند.
-
-فهرست بسته‌ها را پیش از تأیید بررسی کنید؛ حذف بعضی برنامه‌های ویندوز ممکن است روی کاربران دیگر یا قابلیت‌های سیستم اثر بگذارد.
-
-### مدیریت برنامه‌های دسکتاپ
-
-در پنجرهٔ اصلی گزینهٔ «مدیریت برنامه‌های دسکتاپ» را بزنید. گزینهٔ «مدیریت همهٔ بسته‌های AppX» فهرست بسته‌های قابل‌حذف حساب فعلی را نشان می‌دهد؛ بسته‌های سیستمی و چارچوب‌های ضروری از آن فهرست کنار گذاشته می‌شوند. این بخش روی حساب‌های دیگر یا بسته‌های Provisioned اثری ندارد.
-
-فهرست برنامه‌های دسکتاپ شامل نام، نسخه، ناشر و محدودهٔ نصب برنامه‌های ثبت‌شده در ویندوز است. برنامهٔ انتخابی فقط پس از تأیید با حذف‌کنندهٔ خودش اجرا می‌شود؛ برای نصب‌های سراسری ممکن است پنجرهٔ تأیید مدیر ویندوز باز شود.
-
-### اجرا از سورس
+To produce the Windows executable in `dist\CleanWin.exe`:
 
 ```powershell
-git clone https://github.com/hooman2007/cleanwin.git
-cd cleanwin
-py -m pip install -r requirements.txt
-py cleanwin.py
+.\.venv\Scripts\python.exe -m pip install pyinstaller==6.14.2
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --onefile --windowed --name CleanWin --add-data "icons;icons" --icon icons/cleanwin.ico --version-file Version.txt cleanwin.py
 ```
 
-برای حذف AppX از همهٔ حساب‌ها در پنجرهٔ اصلی، CleanWin را با دسترسی مدیر اجرا کنید. حذف AppX از حساب فعلی به دسترسی مدیر نیاز ندارد؛ حذف‌کنندهٔ بعضی برنامه‌های دسکتاپ ممکن است درخواست UAC نمایش دهد.
+| Path in the release tag | Role |
+| --- | --- |
+| `cleanwin.py` | Main window, inventory, selection and removal flows |
+| `desktop_apps.py` | Windows inventory and uninstaller integrations |
+| `cleanwin_translations.py` | French and Spanish interface strings |
+| `concept_b_icons.py` and `icons/` | Interface icons and CleanWin branding |
+| `requirements.txt` and `Version.txt` | Python dependency and executable version metadata |
 
-### نسخهٔ منتشرشده
+<a id="persian"></a>
 
-فایل [CleanWin-v2.0.0-Windows-x64.zip](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.0) را دریافت و از حالت فشرده خارج کنید، سپس CleanWinApp.exe را اجرا کنید. فایل اجرایی v1.0.1 قدیمی است و برای حذف برنامه‌ها مناسب نیست.
+## راهنمای فارسی
 
-### مجوز
+<div dir="rtl">
 
-این پروژه تحت مجوز [MIT](LICENSE) منتشر شده است.
+<strong>CleanWin ۲.۰.۲</strong> ابزاری برای دیدن و مدیریت برنامه‌های نصب‌شدهٔ ویندوز است. برنامه‌های Microsoft Store و برنامه‌های دسکتاپ در یک جدول نمایش داده می‌شوند. رابط برنامه به فارسی، انگلیسی، فرانسوی و اسپانیایی در دسترس است و حالت فارسی راست‌به‌چپ است.
+
+<h3>دانلود و شروع</h3>
+
+<ol>
+<li><a href="https://github.com/hooman2007/cleanwin/releases/download/v2.0.2/CleanWin-2.0.2-Windows-x64.zip">بستهٔ ویندوز ۶۴ بیتی را دریافت کنید</a> و از حالت فشرده خارج کنید.</li>
+<li>فایل <code>CleanWin.exe</code> را روی ویندوز ۱۰ یا ۱۱ اجرا کنید. فایل اجرایی امضای دیجیتال ندارد. هش آن در <code>SHA256SUMS.txt</code> است.</li>
+<li>در بخش برنامه‌های نصب‌شده، جست‌وجو یا فیلتر کنید و برنامه‌ها را انتخاب کنید. پیش‌نمایش را باز کنید و بعد از بررسی فهرست، حذف را تأیید کنید.</li>
+</ol>
+
+<h3>امکانات و محدودهٔ حذف</h3>
+
+<ul>
+<li><strong>نمای کلی:</strong> آمار برنامه‌های Store و دسکتاپ و میان‌برهای مدیریت برنامه و ابزارهای ویندوز.</li>
+<li><strong>برنامه‌های نصب‌شده:</strong> جست‌وجو، فیلتر، مرتب‌سازی، انتخاب چند برنامه و پیش‌نمایش. اگر نام ناشر، حجم یا تاریخ نصب در دسترس نباشد، خط تیره نمایش داده می‌شود. حجم ثبت‌شده، میزان قطعی فضای آزادشده نیست.</li>
+<li><strong>حساب فعلی:</strong> حذف برنامهٔ Store به‌طور پیش‌فرض فقط برای حساب فعلی است. هنگام حذف گروهی از فهرست برنامه‌ها نیز برنامه‌های Store فقط از همین حساب حذف می‌شوند.</li>
+<li><strong>همهٔ حساب‌ها:</strong> اگر این محدوده را برای AppX انتخاب کنید یا از بخش حذف برنامه‌های داخلی استفاده کنید، دسترسی مدیر لازم است. پیش از تأیید، نام بسته‌ها را بررسی کنید. حذف بسته‌های ازپیش‌آماده‌شده روی حساب‌های تازه هم اثر می‌گذارد.</li>
+<li><strong>برنامه‌های دسکتاپ:</strong> CleanWin حذف‌کنندهٔ ثبت‌شدهٔ برنامه را باز می‌کند. بعضی حذف‌کننده‌ها تأیید مدیر یا راه‌اندازی دوبارهٔ ویندوز می‌خواهند. اگر حذف انجام نشد، بخش برنامه‌ها در تنظیمات ویندوز را بررسی کنید.</li>
+<li><strong>ابزارهای ویندوز:</strong> بخش‌های راه‌اندازی و پاک‌سازی، ابزارهای خود ویندوز را باز می‌کنند و تأیید عملیات در همان ابزارها انجام می‌شود.</li>
+</ul>
+
+برای اجرای سورس یا ساخت فایل اجرایی، دستورهای بخش <a href="#build-v202-from-source">ساخت نسخهٔ ۲.۰.۲</a> در بالا را ببینید. برای گزارش خطا، نسخهٔ ویندوز، زبان، نوع برنامه و مراحل رخ دادن خطا را بنویسید. <a href="https://github.com/hooman2007/cleanwin/issues/new">ثبت گزارش در GitHub</a>
+
+</div>
+
+## License and author
+
+CleanWin source is published under the [MIT License](LICENSE). Dependencies have their own licenses. Developed by **Hooman Moezzi Azimi**. [Project website](https://hoomanmoezzi.ir)
