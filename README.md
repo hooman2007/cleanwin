@@ -9,7 +9,8 @@
 <p align="center">
   <a href="https://github.com/hooman2007/cleanwin/releases/download/v2.0.2/CleanWin-2.0.2-Windows-x64.zip"><strong>Download v2.0.2 for Windows x64</strong></a> ·
   <a href="https://github.com/hooman2007/cleanwin/releases/tag/v2.0.2">Release notes</a> ·
-  <a href="#persian">راهنمای فارسی</a> ·\n  <a href="docs/it-admin-guide-fa.md">راهنمای مدیران IT</a>
+  <a href="#persian">راهنمای فارسی</a> ·
+  <a href="docs/it-admin-guide-fa.md">راهنمای مدیران IT</a>
 </p>
 
 ## Get started
