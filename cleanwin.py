@@ -1,15 +1,20 @@
 import sys
 import os
 import json
+import re
 import subprocess
+from datetime import datetime
 from PyQt5.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QMessageBox, QLineEdit, QProgressBar,
     QComboBox, QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
-    QStackedWidget, QFrame, QGridLayout, QScrollArea, QCheckBox, QTextEdit
+    QStackedWidget, QFrame, QGridLayout, QScrollArea, QCheckBox, QTextEdit, QMenu,
+    QStyledItemDelegate, QFileIconProvider,
 )
-from PyQt5.QtCore import Qt, QThread, pyqtSignal
-from PyQt5.QtGui import QCursor, QIcon, QPixmap
+from PyQt5.QtCore import QFileInfo, QLibraryInfo, QLocale, QRectF, QSettings, QSize, Qt, QThread, QTranslator, pyqtSignal
+from PyQt5.QtGui import QColor, QCursor, QFont, QIcon, QPainter, QPixmap
+from concept_b_icons import NavigationTab, line_icon
+from cleanwin_translations import TRANSLATIONS
 from desktop_apps import _AppxTask, _PowerShellTask
 
 # Set up icons directory
@@ -419,11 +424,17 @@ class UnifiedMainWindow(QMainWindow):
             "cancelled": ("Removal cancelled.", "حذف لغو شد."),
             "operation": ("Wait for the current operation to finish before closing CleanWin.", "برای بستن CleanWin صبر کنید تا عملیات فعلی تمام شود."),
         }
+        strings.update({
+            "Installed for user accounts": ("Installed for user accounts", "نصب‌شده برای حساب‌های کاربری"),
+            "Provisioned for new accounts": ("Provisioned for new accounts", "آمادهٔ نصب برای حساب‌های جدید"),
+            "Removed": ("Removed", "حذف شد"),
+            "FAILED": ("FAILED", "ناموفق"),
+        })
         pair = strings[key]
-        return pair[0] if self.lang == "en" else pair[1]
+        return pair[1] if self.lang == "fa" else pair[0]
 
     def _apply_language(self):
-        self.setLayoutDirection(Qt.LeftToRight if self.lang == "en" else Qt.RightToLeft)
+        self.setLayoutDirection(Qt.RightToLeft if self.lang == "fa" else Qt.LeftToRight)
         self.subtitle_label.setText(self._t("subtitle"))
         self.search_input.setPlaceholderText(self._t("search"))
         self.type_filter.setItemText(0, self._t("all"))
@@ -512,10 +523,10 @@ class UnifiedMainWindow(QMainWindow):
                     "package_name": name,
                     "package_fullname": entry.get("PackageFullName", ""),
                     "version": str(entry.get("Version", "")),
-                    "publisher": str(entry.get("PublisherId", "")),
+                    "publisher": entry.get("PublisherName") or "",
                     "scope": "current user",
                     "removable": True,
-                    "description": (catalog.get("desc_en" if self.lang == "en" else "desc_fa", "") if catalog else ""),
+                    "description": (catalog.get("desc_fa" if self.lang == "fa" else "desc_en", "") if catalog else ""),
                 })
                 self._apps.append(entry)
         self._scan_part_done()
@@ -653,8 +664,8 @@ class UnifiedMainWindow(QMainWindow):
             self.refresh_inventory()
             return
         details = []
-        details.extend(f"Installed for user accounts: {item['PackageFullName']}" for item in installed)
-        details.extend(f"Provisioned for new accounts: {item['PackageName']}" for item in provisioned)
+        details.extend(f"{self._t('Installed for user accounts')}: {item['PackageFullName']}" for item in installed)
+        details.extend(f"{self._t('Provisioned for new accounts')}: {item['PackageName']}" for item in provisioned)
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Warning)
         box.setWindowTitle(self._t("remove"))
@@ -795,117 +806,7 @@ class FullMainWindow(UnifiedMainWindow):
         layout.addWidget(self.pages, 1)
         outer.addWidget(content, 1)
 
-        self.dashboard_page = QScrollArea()
-        self.dashboard_page.setWidgetResizable(True)
-        self.dashboard_content = QWidget()
-        dash = QVBoxLayout(self.dashboard_content)
-        dash.setContentsMargins(0, 4, 0, 0)
-        dash.setSpacing(12)
-
-        summary = QFrame()
-        summary.setObjectName("surface")
-        summary.setStyleSheet("QFrame { background: #ffffff; border: 1px solid #c6d0dd; border-radius: 10px; }")
-        summary_layout = QHBoxLayout(summary)
-        summary_layout.setContentsMargins(16, 11, 16, 11)
-        summary_layout.setSpacing(18)
-        self.metric_values = {}
-        for index, key in enumerate(("total", "appx_count", "desktop_count")):
-            metric = QVBoxLayout()
-            value = QLabel("—")
-            value.setObjectName("metricValue")
-            title = QLabel()
-            title.setObjectName("metricTitle")
-            self.metric_values[key] = (value, title)
-            metric.addWidget(value)
-            metric.addWidget(title)
-            summary_layout.addLayout(metric, 1)
-            if index < 2:
-                divider = QFrame()
-                divider.setFrameShape(QFrame.VLine)
-                divider.setStyleSheet("color: #e5e9ef;")
-                summary_layout.addWidget(divider)
-        dash.addWidget(summary)
-
-        self.manage_title = QLabel()
-        self.manage_title.setStyleSheet("font-size: 17px; font-weight: 650; color: #172033;")
-        dash.addWidget(self.manage_title)
-        cards_grid = QGridLayout()
-        cards_grid.setHorizontalSpacing(12)
-        cards_grid.setVerticalSpacing(10)
-        dash.addLayout(cards_grid)
-
-        card_specs = [
-            ("built_in_card", "cleanup", 0, 0),
-            ("installed_card", "apps", 0, 1),
-            ("startup_card", "startup", 1, 0),
-            ("cleanup_card", "storage", 1, 1),
-            ("tools_card", "tools", 2, 0),
-            ("settings_card", "settings", 2, 1),
-        ]
-        self.dashboard_cards = {}
-        for key, target, row_index, col_index in card_specs:
-            card = QFrame()
-            card.setObjectName("surface")
-            card.setStyleSheet("QFrame { background: #ffffff; border: 1px solid #c6d0dd; border-radius: 10px; }")
-            card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(17, 14, 17, 14)
-            card_layout.setSpacing(7)
-            card.setMinimumHeight(98)
-            title = QLabel()
-            title.setStyleSheet("font-size: 14px; font-weight: 650; color: #172033;")
-            description = QLabel()
-            description.setWordWrap(True)
-            description.setStyleSheet("color: #596575; font-size: 12px;")
-            action = QPushButton()
-            action.setMinimumHeight(34)
-            action.setStyleSheet("QPushButton { background: #f3f6fb; color: #1d5eae; border: 1px solid #dfe7f2; border-radius: 6px; padding: 5px 10px; text-align: left; } QPushButton:hover { background: #eaf1fa; }")
-            action.clicked.connect(lambda checked=False, section=target: self._show_section(section))
-            card_layout.addWidget(title)
-            card_layout.addWidget(description, 1)
-            card_layout.addWidget(action, 0, Qt.AlignLeft)
-            cards_grid.addWidget(card, row_index, col_index)
-            self.dashboard_cards[key] = (title, description, action)
-
-        lower = QGridLayout()
-        lower.setHorizontalSpacing(12)
-        self.about_card_title = QLabel()
-        self.about_card_title.setStyleSheet("font-size: 14px; font-weight: 650; color: #172033;")
-        self.about_card_description = QLabel()
-        self.about_card_description.setWordWrap(True)
-        self.about_card_description.setStyleSheet("color: #596575; font-size: 12px;")
-        about_card = QFrame()
-        about_card.setObjectName("surface")
-        about_card.setStyleSheet("QFrame { background: #ffffff; border: 1px solid #c6d0dd; border-radius: 10px; }")
-        about_layout = QVBoxLayout(about_card)
-        about_layout.setContentsMargins(14, 11, 14, 11)
-        about_layout.addWidget(self.about_card_title)
-        about_layout.addWidget(self.about_card_description)
-        self.about_card_button = QPushButton()
-        self.about_card_button.setStyleSheet("QPushButton { background: transparent; color: #1d5eae; border: 0; padding: 2px 0; text-align: left; }")
-        self.about_card_button.clicked.connect(lambda: self._show_section("about"))
-        about_layout.addWidget(self.about_card_button)
-        safe_card = QFrame()
-        safe_card.setObjectName("surface")
-        safe_card.setStyleSheet("QFrame { background: #ffffff; border: 1px solid #c6d0dd; border-radius: 10px; }")
-        safe_layout = QVBoxLayout(safe_card)
-        safe_layout.setContentsMargins(14, 11, 14, 11)
-        self.safe_card_title = QLabel()
-        self.safe_card_title.setStyleSheet("font-size: 14px; font-weight: 650; color: #172033;")
-        self.safe_card_description = QLabel()
-        self.safe_card_description.setWordWrap(True)
-        self.safe_card_description.setStyleSheet("color: #596575; font-size: 12px;")
-        safe_layout.addWidget(self.safe_card_title)
-        safe_layout.addWidget(self.safe_card_description)
-        self.system_cleanup_title = QLabel()
-        self.system_cleanup_title.setStyleSheet("font-size: 16px; font-weight: 650; color: #172033;")
-        dash.addWidget(self.system_cleanup_title)
-        lower.addWidget(about_card, 0, 0)
-        lower.addWidget(safe_card, 0, 1)
-        dash.addLayout(lower)
-        dash.addStretch()
-        self.dashboard_page.setWidget(self.dashboard_content)
-        self.dashboard_page.setFrameShape(QFrame.NoFrame)
-        self.pages.addWidget(self.dashboard_page)
+        self._build_overview()
 
         self.catalog_page = QWidget()
         catalog_layout = QVBoxLayout(self.catalog_page)
@@ -1111,8 +1012,115 @@ class FullMainWindow(UnifiedMainWindow):
 
         self._show_section("overview")
 
+    def _build_overview(self):
+        self.dashboard_page = QScrollArea()
+        self.dashboard_page.setWidgetResizable(True)
+        self.dashboard_page.setFrameShape(QFrame.NoFrame)
+        self.dashboard_content = QWidget()
+        self.dashboard_content.setStyleSheet("background: white;")
+        overview = QVBoxLayout(self.dashboard_content)
+        overview.setContentsMargins(0, 3, 0, 12)
+        overview.setSpacing(21)
+        self.overview_headings = []
+        self.overview_links = []
+
+        summary = QFrame()
+        summary.setObjectName("overviewSummary")
+        summary.setStyleSheet("""
+            QFrame#overviewSummary { background: #f7f9fc; border: 1px solid #e3eaf3; border-radius: 12px; }
+            QLabel { background: transparent; padding: 0; }
+        """)
+        summary_layout = QVBoxLayout(summary)
+        summary_layout.setContentsMargins(22, 16, 22, 18)
+        summary_layout.setSpacing(14)
+        title_row = QHBoxLayout()
+        title_row.setSpacing(10)
+        title = QLabel()
+        title.setStyleSheet("font-size: 15px; font-weight: 700; color: #17243b;")
+        self.overview_headings.append((title, "overview_inventory"))
+        title_row.addWidget(title)
+        title_row.addStretch()
+        self.overview_primary = QPushButton()
+        self.overview_primary.setIcon(line_icon("apps", "#ffffff", 17))
+        self.overview_primary.setStyleSheet("""
+            QPushButton { background: #0668e1; color: white; border: 1px solid #0668e1; border-radius: 6px; padding: 7px 12px; }
+            QPushButton:hover { background: #0059c7; }
+            QPushButton:focus { border-color: #11233f; }
+        """)
+        self.overview_primary.clicked.connect(lambda: self._show_section("apps"))
+        title_row.addWidget(self.overview_primary)
+        summary_layout.addLayout(title_row)
+
+        stats = QHBoxLayout()
+        stats.setSpacing(22)
+        self.metric_values = {}
+        colors = {"total": "#15213a", "appx_count": "#0d5ec6", "desktop_count": "#435c80"}
+        for key, color in colors.items():
+            metric = QVBoxLayout()
+            metric.setSpacing(3)
+            value = QLabel("—")
+            value.setStyleSheet(f"font-size: 28px; font-weight: 700; color: {color};")
+            label = QLabel()
+            label.setWordWrap(True)
+            label.setStyleSheet("font-size: 12px; color: #526179;")
+            metric.addWidget(value)
+            metric.addWidget(label)
+            stats.addLayout(metric, 1)
+            self.metric_values[key] = (value, label)
+        summary_layout.addLayout(stats)
+
+        self.overview_mix = QProgressBar()
+        self.overview_mix.setTextVisible(False)
+        self.overview_mix.setRange(0, 1000)
+        self.overview_mix.setValue(0)
+        self.overview_mix.setFixedHeight(7)
+        self.overview_mix.setStyleSheet("""
+            QProgressBar { background: #9eb4d2; border: 0; border-radius: 3px; }
+            QProgressBar::chunk { background: #1372e7; border-radius: 3px; }
+        """)
+        summary_layout.addWidget(self.overview_mix)
+        overview.addWidget(summary)
+
+        sections = QHBoxLayout()
+        sections.setSpacing(30)
+        for heading_key, links in (
+            ("manage_title", (("cleanup", "cleanup", "built_in_card"),
+                              ("appx", "apps", "appx_menu"), ("desktop", "apps", "desktop_menu"))),
+            ("overview_windows_tools", (("startup", "startup", "startup_menu"),
+                                        ("storage", "storage", "storage_menu"),
+                                        ("tools", "tools", "tools_menu"))),
+        ):
+            section = QVBoxLayout()
+            section.setSpacing(0)
+            heading = QLabel()
+            heading.setStyleSheet("font-size: 15px; font-weight: 700; padding: 0 0 8px; color: #17243b;")
+            self.overview_headings.append((heading, heading_key))
+            section.addWidget(heading)
+            for destination, icon, key in links:
+                button = QPushButton()
+                button.setIcon(line_icon(icon, "#465e7e", 18))
+                button.setMinimumHeight(43)
+                button.setStyleSheet("""
+                    QPushButton {
+                        background: white; color: #233149; border: 0; border-bottom: 1px solid #e7edf4;
+                        border-radius: 0; padding: 6px 8px; text-align: left; font-weight: 500;
+                    }
+                    QPushButton:hover { background: #f1f6fc; }
+                    QPushButton:focus { border-bottom-color: #0668e1; }
+                """)
+                button.clicked.connect(lambda checked=False, target=destination: self._show_section(target))
+                section.addWidget(button)
+                self.overview_links.append((button, key))
+            sections.addLayout(section, 1)
+        overview.addLayout(sections)
+        overview.addStretch(1)
+        self.dashboard_page.setWidget(self.dashboard_content)
+        self.pages.addWidget(self.dashboard_page)
+
     def _full_t(self, key):
         values = {
+            "overview_inventory": ("App inventory", "فهرست برنامه‌ها"),
+            "overview_windows_tools": ("Windows tools", "ابزارهای ویندوز"),
             "overview": ("Overview", "نمای کلی"),
             "cleanup_menu": ("Built-in app cleanup", "پاک‌سازی برنامه‌های داخلی"),
             "cleanup_sub": ("Select Windows apps, review exact package matches, then confirm removal.", "برنامه‌های ویندوز را انتخاب کنید، بسته‌های دقیق را ببینید و حذف را تأیید کنید."),
@@ -1182,7 +1190,7 @@ class FullMainWindow(UnifiedMainWindow):
             "about_sub": ("Version, purpose, and application details.", "نسخه و دربارهٔ برنامه."),
         }
         pair = values.get(key)
-        return (pair[0] if self.lang == "en" else pair[1]) if pair else None
+        return (pair[1] if self.lang == "fa" else pair[0]) if pair else None
 
     def _t(self, key):
         value = self._full_t(key)
@@ -1242,7 +1250,8 @@ class FullMainWindow(UnifiedMainWindow):
             texts = QVBoxLayout()
             name = QLabel(program["name"])
             name.setStyleSheet("font-weight: 650; color: #172033;")
-            description = QLabel(program["desc_en"] if self.lang == "en" else program["desc_fa"])
+            description_text = TRANSLATIONS.get(program["desc_en"], {}).get(self.lang)
+            description = QLabel(description_text or program["desc_fa" if self.lang == "fa" else "desc_en"])
             description.setWordWrap(True)
             description.setStyleSheet("color: #6b7280; font-size: 11px;")
             texts.addWidget(name)
@@ -1307,8 +1316,8 @@ class FullMainWindow(UnifiedMainWindow):
             self.catalog_output.setPlainText(self._t("nothing"))
             return
         details = []
-        details.extend(f"Installed for user accounts: {item['PackageFullName']}" for item in installed)
-        details.extend(f"Provisioned for new accounts: {item['PackageName']}" for item in provisioned)
+        details.extend(f"{self._t('Installed for user accounts')}: {item['PackageFullName']}" for item in installed)
+        details.extend(f"{self._t('Provisioned for new accounts')}: {item['PackageName']}" for item in provisioned)
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Warning)
         box.setWindowTitle(self._t("cleanup_menu"))
@@ -1333,7 +1342,7 @@ class FullMainWindow(UnifiedMainWindow):
         failures = [item for item in results if not item.get("success")]
         lines = []
         for item in results:
-            state = "Removed" if item.get("success") else "FAILED"
+            state = self._t("Removed" if item.get("success") else "FAILED")
             lines.append(f"{state} [{item.get('scope', '')}]: {item.get('package', '')} {item.get('message', '')}")
         self.catalog_output.setPlainText("\n".join(lines))
         if failures:
@@ -1387,9 +1396,15 @@ class FullMainWindow(UnifiedMainWindow):
 
     def _update_dashboard_stats(self):
         appx_count = sum(1 for app in self._apps if app.get("kind") == "appx")
-        desktop_count = len(self._apps) - appx_count
-        for key, count in (("total", len(self._apps)), ("appx_count", appx_count), ("desktop_count", desktop_count)):
+        total = len(self._apps)
+        desktop_count = total - appx_count
+        for key, count in (("total", total), ("appx_count", appx_count), ("desktop_count", desktop_count)):
             self.metric_values[key][0].setText(str(count))
+        self.overview_mix.setVisible(total > 0)
+        self.overview_mix.setValue(round(appx_count * self.overview_mix.maximum() / total) if total else 0)
+        self.overview_mix.setAccessibleName(
+            f"{self._t('appx_count')}: {appx_count}. {self._t('desktop_count')}: {desktop_count}."
+        )
 
     def _apply_language(self):
         super()._apply_language()
@@ -1404,17 +1419,15 @@ class FullMainWindow(UnifiedMainWindow):
         self.metric_values["total"][1].setText(self._t("total"))
         self.metric_values["appx_count"][1].setText(self._t("appx_count"))
         self.metric_values["desktop_count"][1].setText(self._t("desktop_count"))
-        self.manage_title.setText(self._t("manage_title"))
-        self.system_cleanup_title.setText(self._t("system_cleanup_title"))
-        for key, (title, description, action) in self.dashboard_cards.items():
-            title.setText(self._t(key))
-            description.setText(self._t(key + "_desc"))
-            action.setText(self._t("open_section"))
-        self.about_card_title.setText(self._t("about_card_title"))
-        self.about_card_description.setText(self._t("about_card_description"))
-        self.about_card_button.setText(self._t("about_card_action"))
-        self.safe_card_title.setText(self._t("safe_card_title"))
-        self.safe_card_description.setText(self._t("safe_card_description"))
+        self.overview_primary.setText(self._t("installed_card"))
+        for heading, key in self.overview_headings:
+            heading.setText(self._t(key))
+        for button, key in self.overview_links:
+            button.setText(self._t(key))
+            button.setStyleSheet(button.styleSheet().replace(
+                "text-align: left;" if self.lang == "fa" else "text-align: right;",
+                "text-align: right;" if self.lang == "fa" else "text-align: left;",
+            ))
         self.language_title.setText(self._t("language_title"))
         self.settings_scope_title.setText(self._t("scope_setting_title"))
         self.settings_scope_note.setText(self._t("scope_setting_note"))
@@ -1441,12 +1454,596 @@ class FullMainWindow(UnifiedMainWindow):
 
 
 
+class InventoryStatusDelegate(QStyledItemDelegate):
+    def paint(self, painter, option, index):
+        background = index.data(Qt.BackgroundRole)
+        if background is not None:
+            painter.fillRect(option.rect, background)
+        text = index.data()
+        built_in = index.data(Qt.UserRole)
+        width = option.fontMetrics.horizontalAdvance(text) + 18
+        rect = QRectF(option.rect.x() + 8, option.rect.center().y() - 9, width, 19)
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor("#deedff" if built_in else "#dff3df"))
+        painter.drawRoundedRect(rect, 9.5, 9.5)
+        painter.setPen(QColor("#155d9e" if built_in else "#24623b"))
+        painter.drawText(rect, Qt.AlignCenter, text)
+        painter.restore()
+
+
+class InventoryNameDelegate(QStyledItemDelegate):
+    def paint(self, painter, option, index):
+        background = index.data(Qt.BackgroundRole)
+        if background is not None:
+            painter.fillRect(option.rect, background)
+        name = index.data(Qt.DisplayRole)
+        version = index.data(Qt.UserRole)
+        icon = index.data(Qt.DecorationRole)
+        rect = option.rect.adjusted(8, 2, -8, -2)
+        rtl = option.direction == Qt.RightToLeft
+        if icon is not None and not icon.isNull():
+            icon_x = rect.right() - 22 if rtl else rect.left()
+            icon.paint(painter, icon_x, rect.center().y() - 11, 22, 22)
+            if rtl:
+                rect.adjust(0, 0, -30, 0)
+            else:
+                rect.adjust(30, 0, 0, 0)
+        alignment = Qt.AlignVCenter | (Qt.AlignRight if rtl else Qt.AlignLeft)
+        painter.save()
+        font = painter.font()
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor("#182230"))
+        title = rect.adjusted(0, 0, 0, -17) if version else rect
+        painter.drawText(title, alignment, painter.fontMetrics().elidedText(name, Qt.ElideRight, title.width()))
+        if version:
+            font.setBold(False)
+            painter.setFont(font)
+            painter.setPen(QColor("#566174"))
+            detail = rect.adjusted(0, 19, 0, 0)
+            painter.drawText(detail, alignment, painter.fontMetrics().elidedText(version, Qt.ElideRight, detail.width()))
+        painter.restore()
+
+
+class ConceptBWindow(FullMainWindow):
+    """Top navigation and inventory workspace from the selected design."""
+
+    def _build_ui(self):
+        self._batch = []
+        self._batch_results = []
+        self._file_icons = QFileIconProvider()
+        self._app_icons = {}
+        self._qt_translator = QTranslator(self)
+        super()._build_ui()
+        self.current_section = "apps"
+        self.resize(1240, 805)
+        self.setWindowTitle("CleanWin")
+        self.setStyleSheet(self.styleSheet() + """
+            QMainWindow { background: #ffffff; }
+            QFrame#topNav { background: #ffffff; border: 0; }
+            QFrame#inventorySummary { background: #f5f8fc; border: 1px solid #dfe7f1; border-radius: 8px; }
+            QLabel#inventoryTitle { font-size: 19px; font-weight: 700; }
+            QLabel#inventoryValue { font-size: 18px; font-weight: 700; }
+            QLabel#inventoryNote, QLabel#footerNote { color: #536176; font-size: 12px; }
+            QLabel#summaryIcon { background: #e5f0ff; border-radius: 8px; }
+            QPushButton#primary { background: #0069e7; color: white; }
+            QPushButton#primary:hover { background: #0058c6; }
+            QPushButton#primary:disabled { background: #e6edf6; color: #667487; }
+            QPushButton#footerMenu { background: transparent; color: #425168; padding: 4px 8px; }
+            QPushButton#outline {
+                background: #ffffff; color: #0758b5; border: 1px solid #8bb9f4;
+                border-radius: 6px; padding: 7px 12px;
+            }
+            QPushButton#outline:hover { background: #eaf3ff; }
+            QPushButton#outline:disabled { color: #778498; border-color: #d3dce8; }
+            QTableWidget { background: #ffffff; alternate-background-color: #ffffff; border: 0; }
+            QHeaderView::section { background: #eaf2fc; color: #1c2a3c; }
+        """)
+
+        old_root = self.takeCentralWidget()
+        content = self.pages.parentWidget()
+        content.layout().setContentsMargins(22, 14, 22, 8)
+        content.layout().setSpacing(9)
+        self.page_title.setStyleSheet("font-size: 26px; font-weight: 700; color: #17243b;")
+        self.page_subtitle.setStyleSheet("font-size: 13px; color: #526179;")
+        root = QWidget()
+        layout = QVBoxLayout(root)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        nav = QFrame()
+        nav.setObjectName("topNav")
+        nav_layout = QHBoxLayout(nav)
+        nav_layout.setContentsMargins(5, 4, 5, 0)
+        nav_layout.setSpacing(4)
+        self.top_tabs = ("overview", "cleanup", "apps", "startup", "storage", "tools", "settings", "about")
+        for key in self.top_tabs:
+            button = NavigationTab(key)
+            button.clicked.connect(lambda checked=False, section=key: self._show_section(section))
+            self.nav_buttons[key] = button
+            nav_layout.addWidget(button, 1)
+        nav_inset = QHBoxLayout()
+        nav_inset.setContentsMargins(14, 5, 14, 0)
+        nav_inset.addWidget(nav)
+        more = QPushButton()
+        more.setObjectName("footerMenu")
+        self.more_button = more
+        new_menu = QMenu(more)
+        more.setMenu(new_menu)
+        self.extra_actions = {}
+        for key in ("appx", "desktop", "guide"):
+            self.nav_buttons[key].setParent(root)
+            self.nav_buttons[key].hide()
+            self.extra_actions[key] = new_menu.addAction(
+                "", lambda checked=False, section=key: self._show_section(section)
+            )
+        masthead = QHBoxLayout()
+        masthead.setContentsMargins(22, 8, 22, 0)
+        logo = QLabel()
+        logo.setPixmap(self.windowIcon().pixmap(24, 24))
+        masthead.addWidget(logo)
+        brand = QLabel("CleanWin")
+        brand.setStyleSheet("font-size: 19px; font-weight: 700;")
+        masthead.addWidget(brand)
+        masthead.addStretch()
+        self.top_language = QComboBox()
+        self.top_language.setAccessibleName("Language")
+        self.language_combo.blockSignals(True)
+        self.language_combo.clear()
+        for code, name in (("en", "English"), ("fa", "فارسی"), ("fr", "Français"), ("es", "Español")):
+            self.top_language.addItem(name, code)
+            self.language_combo.addItem(name, code)
+        self.language_combo.setCurrentIndex(self.language_combo.findData(self.lang))
+        self.language_combo.blockSignals(False)
+        self.top_language.setCurrentIndex(self.top_language.findData(self.lang))
+        self.top_language.currentIndexChanged.connect(self.language_combo.setCurrentIndex)
+        masthead.addWidget(self.top_language)
+        layout.addLayout(masthead)
+        layout.addLayout(nav_inset)
+        layout.addWidget(content, 1)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(14, 1, 14, 5)
+        credit = self.credit = QLabel()
+        credit.setObjectName("footerNote")
+        footer.addWidget(credit)
+        footer.addWidget(more)
+        footer.addStretch()
+        if sys.platform == "win32":
+            build = sys.getwindowsversion().build
+            windows = QLabel(f"Windows {11 if build >= 22000 else 10}  (Build {build})")
+            windows.setObjectName("footerNote")
+            footer.addWidget(windows)
+        layout.addLayout(footer)
+        self.setCentralWidget(root)
+        old_root.deleteLater()
+
+        apps_layout = self.apps_page.layout()
+        toolbar = apps_layout.itemAt(0).layout()
+        footer_row = apps_layout.itemAt(3).layout()
+        summary = QFrame()
+        summary.setObjectName("inventorySummary")
+        summary.setStyleSheet("QFrame#inventorySummary { background: white; border: 0; }")
+        summary_row = QHBoxLayout(summary)
+        summary_row.setContentsMargins(0, 7, 0, 7)
+        summary_row.setSpacing(16)
+        self.inventory_title = QLabel()
+        self.inventory_title.setObjectName("inventoryTitle")
+        self.inventory_title.setStyleSheet("font-size: 26px; font-weight: 700;")
+        self.inventory_metrics = []
+        for index, icon in enumerate(("cleanup", "database", "check")):
+            if index:
+                divider = QFrame()
+                divider.setFixedSize(1, 23)
+                divider.setStyleSheet("background: #e0e5eb;")
+                summary_row.addWidget(divider, 0, Qt.AlignVCenter)
+            metric = QHBoxLayout()
+            metric.setSpacing(2)
+            glyph = QLabel()
+            glyph.setPixmap(line_icon(icon).pixmap(20, 20))
+            value = QLabel("–", alignment=Qt.AlignCenter)
+            value.setObjectName("inventoryValue")
+            value.setStyleSheet("font-size: 15px; font-weight: 700;")
+            value.setMinimumWidth(75 if index == 1 else 28)
+            label = QLabel(alignment=Qt.AlignCenter)
+            label.setObjectName("inventoryNote")
+            metric.addWidget(glyph)
+            metric.addWidget(value)
+            metric.addWidget(label)
+            summary_row.addLayout(metric)
+            self.inventory_metrics.append((value, label))
+        summary_row.addStretch()
+        self.remove_button.setObjectName("primary")
+        self.remove_button.setIcon(line_icon("storage", "#ffffff", 17))
+        self.remove_button.setStyleSheet("""
+                QPushButton { background: #0069e7; color: white; }
+                QPushButton:hover { background: #0058c6; }
+                QPushButton:disabled { background: #e6edf6; color: #667487; }
+        """)
+        apps_layout.insertWidget(0, self.inventory_title)
+        apps_layout.insertWidget(1, summary)
+
+        self.sort_combo = QComboBox()
+        self.sort_combo.currentIndexChanged.connect(self._populate_table)
+        self.sort_label = QLabel()
+        toolbar.insertWidget(2, self.sort_label)
+        toolbar.insertWidget(3, self.sort_combo)
+        self.search_input.addAction(line_icon("search", "#45556a", 16), QLineEdit.LeadingPosition)
+        self.refresh_button.setStyleSheet("""
+            QPushButton { background: white; color: #233149; border: 1px solid #d5dce7; }
+            QPushButton:hover { background: #f2f6fb; }
+            QPushButton:disabled { color: #778498; }
+        """)
+        self.preview_button = self._outline_button(self._preview_selection)
+        self.footer_preview = self._outline_button(self._preview_selection)
+        for button in (self.preview_button, self.footer_preview):
+            button.setIcon(line_icon("preview", "#0068ed", 17))
+        self.safe_button, self.safe_actions = self._safe_select_button()
+        self.safe_menu_buttons = (self.safe_button,)
+        self.safe_menu_actions = (self.safe_actions,)
+        toolbar.addWidget(self.preview_button)
+        toolbar.addWidget(self.safe_button)
+        footer_row.insertWidget(1, self.footer_preview)
+        self.selection_status = QLabel()
+        self.selection_status.setObjectName("footerNote")
+        footer_row.insertWidget(0, self.selection_status, 1)
+
+        self.table.setColumnCount(6)
+        self.table.setSelectionMode(QAbstractItemView.NoSelection)
+        self.table.setShowGrid(True)
+        self.table.setStyleSheet("QTableWidget { gridline-color: #edf0f3; border: 0; }")
+        self.table.setAlternatingRowColors(False)
+        self.table.setIconSize(QSize(23, 23))
+        self.table.setItemDelegateForColumn(1, InventoryNameDelegate(self.table))
+        self.table.setItemDelegateForColumn(3, InventoryStatusDelegate(self.table))
+        self.table.itemChanged.connect(self._update_action)
+        header = self.table.horizontalHeader()
+        header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        header.setStyleSheet("""
+            QHeaderView::section {
+                background: #ffffff; color: #1c2a3c; padding: 8px;
+                border: 0; border-bottom: 1px solid #dce5f0; font-weight: 600;
+            }
+        """)
+        header.setSectionsClickable(True)
+        header.sectionClicked.connect(self._header_clicked)
+        header.setSectionResizeMode(0, QHeaderView.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.Stretch)
+        for col, width in ((0, 42), (2, 220), (3, 117), (4, 100), (5, 135)):
+            self.table.setColumnWidth(col, width)
+
+    def _outline_button(self, callback=None):
+        button = QPushButton()
+        button.setObjectName("outline")
+        button.setStyleSheet("""
+            QPushButton { background: #ffffff; color: #0758b5; border: 1px solid #8bb9f4;
+                          border-radius: 6px; padding: 7px 12px; }
+            QPushButton::menu-indicator { subcontrol-position: right center; right: 3px; }
+            QPushButton:hover { background: #eaf3ff; }
+            QPushButton:disabled { color: #778498; border-color: #d3dce8; }
+        """)
+        if callback is not None:
+            button.clicked.connect(callback)
+        return button
+
+    def _safe_select_button(self):
+        button = self._outline_button()
+        button.setIcon(line_icon("shield", "#0068ed", 17))
+        menu = QMenu(button)
+        actions = (
+            menu.addAction("", lambda: self._set_checks("catalog")),
+            menu.addAction("", lambda: self._set_checks("clear")),
+        )
+        button.setMenu(menu)
+        return button, actions
+
+    def _b(self, en, fa):
+        return TRANSLATIONS.get(en, {}).get(self.lang, fa if self.lang == "fa" else en)
+
+    def _t(self, key):
+        if key == "batch_confirm" and self.lang in ("en", "fa"):
+            return self._b(
+                "Uninstall {count} selected apps? Store apps will be removed for the current account.",
+                "{count} برنامه حذف شود؟ برنامه‌های فروشگاه فقط از حساب فعلی حذف می‌شوند.",
+            )
+        return TRANSLATIONS.get(key, {}).get(self.lang) or super()._t(key)
+
+    def _language_changed(self, index):
+        super()._language_changed(index)
+        self.top_language.blockSignals(True)
+        self.top_language.setCurrentIndex(index)
+        self.top_language.blockSignals(False)
+        QSettings("CleanWin", "CleanWin").setValue("language", self.lang)
+
+    def _apply_language(self):
+        app = QApplication.instance()
+        app.removeTranslator(self._qt_translator)
+        qt_catalog = {"fr": "qtbase_fr", "es": "qtbase_es", "fa": "qt_fa"}.get(self.lang)
+        if qt_catalog and self._qt_translator.load(qt_catalog, QLibraryInfo.location(QLibraryInfo.TranslationsPath)):
+            app.installTranslator(self._qt_translator)
+        super()._apply_language()
+        for key in self.top_tabs:
+            button = self.nav_buttons[key]
+            label = button.text()
+            if self.lang == "en":
+                label = {"cleanup": "Built-in Apps", "apps": "Installed Apps", "storage": "Cleanup"}.get(key, label)
+            button.setText(label)
+        self.more_button.setText(self._b("View", "نمایش"))
+        self.top_language.setAccessibleName(self._t("language_title"))
+        self.sort_label.setText(self._b("Sort by", "مرتب‌سازی"))
+        for key, action in self.extra_actions.items():
+            action.setText(self.nav_buttons[key].text())
+        self.credit.setText("CleanWin 2.0.2  |  " + self._t("developer_line"))
+        for (_, label), text in zip(self.inventory_metrics, (
+            self._b("Total apps", "کل برنامه‌ها"), self._b("Reported size", "حجم ثبت‌شده"), self._b("Selected", "انتخاب‌شده")
+        )):
+            label.setText(text)
+        self.inventory_metrics[1][1].setToolTip(self._b(
+            "Sum of estimated sizes reported by desktop installers.", "مجموع حجم تخمینی ثبت‌شده توسط نصب‌کننده‌ها."
+        ))
+        self.sort_combo.blockSignals(True)
+        sort_index = max(0, self.sort_combo.currentIndex())
+        self.sort_combo.clear()
+        self.sort_combo.addItems([self._b("Name (A–Z)", "نام صعودی"), self._b("Name (Z–A)", "نام نزولی"),
+                                  self._b("Size (largest)", "بیشترین حجم"), self._b("Newest installed", "تازه‌ترین نصب")])
+        self.sort_combo.setCurrentIndex(sort_index)
+        self.sort_combo.blockSignals(False)
+        for button in (self.preview_button, self.footer_preview):
+            button.setText(self._b("Preview", "پیش‌نمایش"))
+        for button, actions in zip(self.safe_menu_buttons, self.safe_menu_actions):
+            button.setText(self._b("Safe Select", "انتخاب ایمن"))
+            actions[0].setText(self._b("Select known built-in apps in this list", "انتخاب برنامه‌های داخلی شناخته‌شده در این فهرست"))
+            actions[1].setText(self._b("Clear selection", "پاک‌کردن انتخاب"))
+        self.table.setHorizontalHeaderLabels([
+            "☐", self._b("App", "برنامه"), self._t("publisher"), self._b("Status", "وضعیت"),
+            self._b("Size", "حجم"), self._b("Installed On", "تاریخ نصب"),
+        ])
+        self._update_action()
+
+    def _show_section(self, section):
+        super()._show_section(section)
+        inventory = section in ("apps", "appx", "desktop")
+        self.page_title.setVisible(not inventory)
+        self.page_subtitle.setVisible(not inventory)
+        if inventory:
+            self.inventory_title.setText(
+                self._b("Installed Apps", "برنامه‌های نصب‌شده") if section == "apps" else self.page_title.text()
+            )
+            self.nav_buttons["apps"].setChecked(True)
+
+    @staticmethod
+    def _size(kb):
+        if not kb:
+            return "—"
+        return f"{kb / 1048576:.1f} GB" if kb >= 1048576 else f"{kb / 1024:.1f} MB"
+
+    @staticmethod
+    def _installed_date(value):
+        try:
+            return datetime.strptime(value, "%Y%m%d").date().isoformat()
+        except ValueError:
+            return "—"
+
+    def _inventory_icon(self, app, catalog):
+        if catalog:
+            path = os.path.join(ICONS_DIR, catalog.get("icon", "default.png"))
+            if os.path.isfile(path):
+                return QIcon(path)
+        path = re.sub(r",\s*-?\d+\s*$", "", app.get("display_icon", "")).strip().strip('"')
+        path = os.path.expandvars(path)
+        if re.match(r"^[A-Za-z]:[\\/]", path) and path.lower().endswith((".exe", ".ico", ".png")):
+            if path not in self._app_icons:
+                self._app_icons[path] = self._file_icons.icon(QFileInfo(path)) if os.path.isfile(path) else QIcon()
+            icon = self._app_icons[path]
+            if not icon.isNull():
+                return icon
+        pixmap = QPixmap(22, 22)
+        pixmap.fill(Qt.transparent)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.Antialiasing)
+        colors = (("#e1edff", "#145ab4"), ("#def1e9", "#176449"),
+                  ("#eee5fa", "#6435a0"), ("#fff0de", "#955017"))
+        initial = (app.get("display_name", "") or "?")[0].upper()
+        background, foreground = colors[ord(initial) % len(colors)]
+        painter.setBrush(QColor(background))
+        painter.setPen(Qt.NoPen)
+        painter.drawRoundedRect(1, 1, 20, 20, 5, 5)
+        painter.setPen(QColor(foreground))
+        painter.setFont(QFont("Segoe UI", 9, QFont.DemiBold))
+        painter.drawText(pixmap.rect(), Qt.AlignCenter, initial)
+        painter.end()
+        return QIcon(pixmap)
+
+    def _populate_table(self):
+        if not hasattr(self, "inventory_metrics") or not hasattr(self, "sort_combo"):
+            return
+        current = {self._identity(app) for app in self._checked_apps()}
+        query = self.search_input.text().strip().casefold()
+        kind = self.type_filter.currentData()
+        rows = [app for app in self._apps if (kind == "all" or app.get("kind") == kind)
+                and query in " ".join(str(app.get(key, "")) for key in (
+                    "display_name", "name", "publisher", "version", "package_name"
+                )).casefold()]
+        order = self.sort_combo.currentIndex()
+        if order == 1:
+            rows.reverse()
+        elif order == 2:
+            rows.sort(key=lambda app: app.get("estimated_kb", 0), reverse=True)
+        elif order == 3:
+            rows.sort(key=lambda app: app.get("install_date", ""), reverse=True)
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(rows))
+        for row, app in enumerate(rows):
+            mark = QTableWidgetItem()
+            mark.setData(Qt.UserRole, app)
+            mark.setFlags(Qt.ItemIsEnabled | Qt.ItemIsUserCheckable if app.get("removable") else Qt.NoItemFlags)
+            mark.setCheckState(Qt.Checked if self._identity(app) in current else Qt.Unchecked)
+            self.table.setItem(row, 0, mark)
+            catalog = self._programs_by_package.get(app.get("package_name", "").casefold())
+            status = self._b("Built-in", "داخلی") if catalog else self._b("Installed", "نصب‌شده")
+            values = (app.get("display_name", ""), app.get("publisher") or "—", status,
+                      self._size(app.get("estimated_kb", 0)), self._installed_date(app.get("install_date", "")))
+            for col, value in enumerate(values, 1):
+                item = QTableWidgetItem(str(value))
+                item.setFlags(Qt.ItemIsEnabled)
+                if col == 1:
+                    item.setIcon(self._inventory_icon(app, catalog))
+                    item.setToolTip(app.get("package_fullname") or app.get("version", ""))
+                    item.setData(Qt.UserRole, app.get("version", ""))
+                if col == 2 and app.get("publisher"):
+                    item.setToolTip(str(value))
+                if col == 3:
+                    item.setData(Qt.UserRole, bool(catalog))
+                self.table.setItem(row, col, item)
+            self.table.setRowHeight(row, 43)
+        self.table.blockSignals(False)
+        self.inventory_metrics[0][0].setText(str(len(self._apps)))
+        self.inventory_metrics[1][0].setText(self._size(sum(app.get("estimated_kb", 0) for app in self._apps)))
+        if not self._scan_pending:
+            self.status_label.setText(self._t("found").format(count=len(rows)) if rows else self._t("empty"))
+        self._update_action()
+
+    @staticmethod
+    def _identity(app):
+        return app.get("package_fullname") or app.get("key")
+
+    def _checked_apps(self):
+        apps = []
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            if item is not None and item.checkState() == Qt.Checked:
+                apps.append(item.data(Qt.UserRole))
+        return apps
+
+    def _selected_app(self):
+        apps = self._checked_apps()
+        return apps[0] if len(apps) == 1 else None
+
+    def _header_clicked(self, column):
+        if column == 0:
+            self._set_checks("clear" if self._checked_apps() else "all")
+        elif column == 1:
+            self.sort_combo.setCurrentIndex(0 if self.sort_combo.currentIndex() == 1 else 1)
+        elif column in (4, 5):
+            self.sort_combo.setCurrentIndex(column - 2)
+
+    def _set_checks(self, mode):
+        if self._active_tasks or self._batch:
+            return
+        self.table.blockSignals(True)
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            app = item.data(Qt.UserRole)
+            known = app.get("package_name", "").casefold() in self._programs_by_package
+            checked = app.get("removable") and (mode == "all" or (mode == "catalog" and known))
+            item.setCheckState(Qt.Checked if checked else Qt.Unchecked)
+        self.table.blockSignals(False)
+        self._update_action()
+
+    def _update_action(self):
+        if not hasattr(self, "selection_status"):
+            return
+        selected = self._checked_apps()
+        highlight = QColor("#e6f0ff")
+        normal = QColor("#ffffff")
+        blocked = self.table.blockSignals(True)
+        try:
+            for row in range(self.table.rowCount()):
+                marker = self.table.item(row, 0)
+                if marker is None:
+                    continue
+                color = highlight if marker.checkState() == Qt.Checked else normal
+                for col in range(self.table.columnCount()):
+                    cell = self.table.item(row, col)
+                    if cell is not None and (cell.background().style() == Qt.NoBrush or cell.background().color() != color):
+                        cell.setBackground(color)
+        finally:
+            self.table.blockSignals(blocked)
+        count = len(selected)
+        idle = not self._active_tasks and not self._batch
+        single_appx = count == 1 and selected[0].get("kind") == "appx"
+        self.scope_label.setVisible(single_appx)
+        self.scope_combo.setVisible(single_appx)
+        self.inventory_metrics[2][0].setText(str(count))
+        self.selection_status.setText(self._t("selected_count").format(count=count))
+        title = self._b("Uninstall Selected", "حذف موارد انتخاب‌شده")
+        self.remove_button.setText(title)
+        self.remove_button.setEnabled(bool(count and idle))
+        for button in (self.preview_button, self.footer_preview):
+            button.setEnabled(bool(count and idle))
+        for button in self.safe_menu_buttons:
+            button.setEnabled(idle and bool(self.table.rowCount()))
+        self.table.setEnabled(idle)
+
+    def _selection_details(self, apps):
+        lines = []
+        for app in apps:
+            name = app.get("display_name", "")
+            identifier = app.get("package_fullname") or app.get("key")
+            lines.append(f"{name}\n{identifier}" if identifier else name)
+        return "\n\n".join(lines)
+
+    def _preview_selection(self):
+        apps = self._checked_apps()
+        if apps:
+            dialog = QMessageBox(QMessageBox.Information, self._b("Preview", "پیش‌نمایش"),
+                                 self._t("selected_count").format(count=len(apps)), parent=self)
+            dialog.setDetailedText(self._selection_details(apps))
+            dialog.exec()
+
+    def remove_selected(self):
+        apps = self._checked_apps()
+        if not apps or self._active_tasks or self._batch:
+            return
+        if len(apps) == 1:
+            super().remove_selected()
+            return
+        dialog = QMessageBox(
+            QMessageBox.Warning, self.remove_button.text(),
+            self._t("batch_confirm").format(count=len(apps)),
+            QMessageBox.Yes | QMessageBox.No, self,
+        )
+        dialog.setDetailedText(self._selection_details(apps))
+        dialog.setDefaultButton(QMessageBox.No)
+        if dialog.exec() == QMessageBox.Yes:
+            self._batch = apps
+            self._batch_results = []
+            self._run_next_uninstall()
+
+    def _run_next_uninstall(self):
+        if not self._batch:
+            result = "\n".join(self._batch_results)
+            QMessageBox.information(self, self.remove_button.text(), result)
+            self._queue_inventory_refresh()
+            return
+        app = self._batch.pop(0)
+        appx = app.get("kind") == "appx"
+        if appx:
+            task = _AppxTask("uninstall", {"package": app["package_fullname"]}, self)
+        else:
+            task = _PowerShellTask("uninstall", app, self)
+        def result_ready(success, payload):
+            code = payload.get("exit_code") if isinstance(payload, dict) else None
+            completed = bool(success and isinstance(payload, dict) and (
+                payload.get("success") if appx else code in (0, 3010, 1641)
+            ))
+            message = self._t("removed") if completed else self._t("failed")
+            if completed and code in (3010, 1641):
+                message = self._t("restart")
+            self._batch_results.append(f"{app.get('display_name', '')}: {message}")
+            self._run_next_uninstall()
+        self._start_task(task, result_ready)
+
+
 def main():
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
-    from PyQt5.QtCore import QLocale
-    language = "fa" if QLocale.system().name().lower().startswith("fa") else "en"
-    win = FullMainWindow(language)
+    supported = {"en", "fa", "fr", "es"}
+    locale = QLocale.system().name().split("_")[0].lower()
+    language = QSettings("CleanWin", "CleanWin").value("language", locale)
+    if language not in supported:
+        language = "en"
+    win = ConceptBWindow(language)
     win.show()
     sys.exit(app.exec())
 

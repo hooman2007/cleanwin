@@ -2,7 +2,7 @@
 
 # CleanWin
 
-CleanWin 2.0.2 is a bilingual Windows utility for managing built-in AppX packages and installed desktop applications.
+CleanWin 2.0.2 is a Windows utility available in English, Persian, French, and Spanish for managing built-in AppX packages and installed desktop applications.
 
 [English](#english) · [فارسی](#فارسی) · [Latest release](https://github.com/hooman2007/cleanwin/releases)
 
@@ -37,7 +37,7 @@ Review the package list before confirming. Removing Windows packages may affect 
 
 ### Screenshots
 
-> The screenshots below need an update for the unified 2.0.2 interface.
+The screenshots below show an earlier development build.
 
 **Main window**
 
@@ -66,7 +66,7 @@ The interface can be opened normally. Run CleanWin as administrator to use the c
 
 ### Download the published release
 
-This branch is a development preview. For published builds, see [Releases](https://github.com/hooman2007/cleanwin/releases).
+Download `CleanWin-2.0.2-Windows-x64.zip` from [Releases](https://github.com/hooman2007/cleanwin/releases), extract it, and run `CleanWin.exe`.
 
 ### Build an executable from the current source
 
@@ -131,8 +131,9 @@ py cleanwin.py
 
 ### نسخهٔ منتشرشده
 
-این شاخه پیش‌نمایش توسعه است. نسخه‌های منتشرشده در [صفحهٔ انتشار](https://github.com/hooman2007/cleanwin/releases) در دسترس هستند.
+آخرین فایل ویندوز را از [صفحهٔ انتشار](https://github.com/hooman2007/cleanwin/releases) دریافت و استخراج کنید و `CleanWin.exe` را اجرا کنید.
 
 ### مجوز
 
 این پروژه تحت مجوز [MIT](LICENSE) منتشر شده است.
+

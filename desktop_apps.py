@@ -4,8 +4,11 @@ This module only invokes an application's registered uninstaller. It never
 deletes application folders or registry keys directly.
 """
 import base64
+import ctypes
 import json
+import re
 import subprocess
+import sys
 
 from PyQt5.QtCore import Qt, QThread, pyqtSignal
 from PyQt5.QtWidgets import (
@@ -20,6 +23,55 @@ from PyQt5.QtWidgets import (
     QTableWidgetItem,
     QVBoxLayout,
 )
+
+_UTF8_OUTPUT = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)\n"
+_PUBLISHER_GUID = re.compile(r"\{?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\}?", re.IGNORECASE)
+
+
+def _readable_publisher(value, publisher_id):
+    value = str(value or "").strip()
+    if (not value or value.casefold() == publisher_id.casefold()
+            or _PUBLISHER_GUID.fullmatch(value)
+            or value.casefold().startswith(("ms-resource:", "@{"))):
+        return ""
+    return value
+
+
+def _resolve_publisher_resource(value, package):
+    if sys.platform != "win32" or not package.get("PackageFullName"):
+        return ""
+    resource = value[len("ms-resource:"):]
+    candidates = [value]
+    if not resource.startswith("//"):
+        namespace = f"ms-resource://{package.get('Name', '')}/"
+        candidates.extend(namespace + suffix for suffix in (resource.lstrip("/"), "resources/" + resource.lstrip("/")))
+    try:
+        load_string = ctypes.WinDLL("shlwapi").SHLoadIndirectString
+        load_string.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_void_p]
+        load_string.restype = ctypes.c_long
+        result = ctypes.create_unicode_buffer(1024)
+        for candidate in candidates:
+            indirect = "@{" + package["PackageFullName"] + "?" + candidate + "}"
+            if load_string(indirect, result, len(result), None) == 0:
+                return result.value
+    except (OSError, AttributeError):
+        pass
+    return ""
+
+
+def _appx_publisher_name(package):
+    publisher_id = str(package.get("PublisherId") or "")
+    company = _readable_publisher(package.get("PublisherOrganization"), publisher_id)
+    if company:
+        return company
+    display = str(package.get("PublisherDisplayName") or "").strip()
+    if display.casefold().startswith("ms-resource:"):
+        display = _resolve_publisher_resource(display, package)
+    for candidate in (display, package.get("PublisherCommonName")):
+        name = _readable_publisher(candidate, publisher_id)
+        if name:
+            return name
+    return ""
 
 
 class _PowerShellTask(QThread):
@@ -52,6 +104,9 @@ foreach ($root in $roots) {
             name = [string]$app.DisplayName
             version = [string]$app.DisplayVersion
             publisher = [string]$app.Publisher
+            estimated_kb = [long]$app.EstimatedSize
+            install_date = [string]$app.InstallDate
+            display_icon = [string]$app.DisplayIcon
             scope = [string]$root.Scope
             key = $keyPath
             removable = -not [string]::IsNullOrWhiteSpace($uninstall)
@@ -110,9 +165,10 @@ $process = Start-Process @start
     def run(self):
         try:
             completed = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", self._script()],
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _UTF8_OUTPUT + self._script()],
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=900,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 check=False,
@@ -378,13 +434,43 @@ $ErrorActionPreference = 'Stop'
 $protected = ConvertFrom-Json @'
 __PROTECTED__
 '@
-$apps = @(Get-AppxPackage | Where-Object {
+$packages = Get-AppxPackage | Where-Object {
     -not $_.IsFramework -and
     -not $_.IsResourcePackage -and
     -not $_.NonRemovable -and
     $_.Name -notin $protected -and
     $_.Name -notmatch '^(Microsoft\.VCLibs|Microsoft\.NET\\.Native|Microsoft\.UI\\.Xaml|Microsoft\\.WindowsAppRuntime)'
-} | Select-Object Name, PackageFullName, Version, PublisherId)
+}
+$apps = @(foreach ($package in $packages) {
+    $publisherDisplay = ''
+    try {
+        $manifest = Get-AppxPackageManifest -Package $package.PackageFullName -ErrorAction Stop
+        $node = $manifest.SelectSingleNode('/*[local-name()="Package"]/*[local-name()="Properties"]/*[local-name()="PublisherDisplayName"]')
+        if ($node) { $publisherDisplay = $node.InnerText }
+    } catch {
+        # A package with an inaccessible manifest still belongs in the inventory.
+    }
+    $identityFields = @{}
+    if ($package.Publisher) {
+        try {
+            $subject = [Security.Cryptography.X509Certificates.X500DistinguishedName]::new([string]$package.Publisher)
+            foreach ($line in ($subject.Decode('UseNewLines, DoNotUseQuotes') -split '\r?\n')) {
+                if ($line -match '^\s*(O|CN)\s*=\s*(.+)$') { $identityFields[$matches[1]] = $matches[2].Trim() }
+            }
+        } catch {
+            # Some packages do not provide a usable publisher identity.
+        }
+    }
+    [pscustomobject]@{
+        Name = $package.Name
+        PackageFullName = $package.PackageFullName
+        Version = $package.Version
+        PublisherId = $package.PublisherId
+        PublisherDisplayName = $publisherDisplay
+        PublisherOrganization = $identityFields['O']
+        PublisherCommonName = $identityFields['CN']
+    }
+})
 ConvertTo-Json -InputObject @($apps) -Compress -Depth 4
 """.replace("__PROTECTED__", protected_json)
         encoded = base64.b64encode(json.dumps(self.entry, ensure_ascii=False).encode("utf-8")).decode("ascii")
@@ -409,9 +495,10 @@ Remove-AppxPackage -Package $package.PackageFullName -ErrorAction Stop
     def run(self):
         try:
             completed = subprocess.run(
-                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", self._script()],
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _UTF8_OUTPUT + self._script()],
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=600,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 check=False,
@@ -430,6 +517,9 @@ Remove-AppxPackage -Package $package.PackageFullName -ErrorAction Stop
         except json.JSONDecodeError as error:
             self.finished_result.emit(False, f"Could not read PowerShell output: {error}")
             return
+        if self.mode == "scan":
+            for package in payload or []:
+                package["PublisherName"] = _appx_publisher_name(package)
         self.finished_result.emit(True, payload)
 
 
@@ -565,7 +655,7 @@ class AppxAppsDialog(QDialog):
         rows = [
             app for app in self._apps
             if not query or query in " ".join(
-                str(app.get(key, "")) for key in ("Name", "PackageFullName", "Version", "PublisherId")
+                str(app.get(key, "")) for key in ("Name", "PackageFullName", "Version", "PublisherName")
             ).casefold()
         ]
         self.table.setRowCount(len(rows))
@@ -573,7 +663,7 @@ class AppxAppsDialog(QDialog):
             values = (
                 app.get("Name", ""),
                 app.get("Version", ""),
-                app.get("PublisherId", ""),
+                app.get("PublisherName") or "—",
             )
             for column, value in enumerate(values):
                 item = QTableWidgetItem(str(value))
