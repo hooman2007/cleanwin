@@ -100,7 +100,8 @@ if ($command -match '(?i)msiexec(?:\.exe)?' -and $guidMatch.Success) {
     }
 }
 
-$start = @{ FilePath = $filePath; ArgumentList = $arguments; Wait = $true; PassThru = $true }
+$start = @{ FilePath = $filePath; Wait = $true; PassThru = $true }
+if (-not [string]::IsNullOrWhiteSpace($arguments)) { $start.ArgumentList = $arguments }
 if ([string]$entry.scope -eq 'machine') { $start.Verb = 'RunAs' }
 $process = Start-Process @start
 [pscustomobject]@{ exit_code = $process.ExitCode; name = [string]$entry.name } | ConvertTo-Json -Compress

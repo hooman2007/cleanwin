@@ -262,9 +262,9 @@ class UnifiedMainWindow(QMainWindow):
         self._scan_pending = 0
         self._refresh_requested = False
         self._programs_by_package = {item["powershell_name"].casefold(): item for item in PROGRAMS}
-        self.setWindowTitle("CleanWin 2.0.1")
+        self.setWindowTitle("CleanWin 2.0.2")
         self.setMinimumSize(840, 580)
-        self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "default.png")))
+        self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "cleanwin.png")))
         self.setStyleSheet(STYLESHEET + """
             QMainWindow { background: #f5f6f8; }
             QLabel { color: #20242b; font-size: 13px; padding: 2px; }
@@ -304,12 +304,12 @@ class UnifiedMainWindow(QMainWindow):
 
         header = QHBoxLayout()
         icon = QLabel()
-        icon.setPixmap(QPixmap(os.path.join(ICONS_DIR, "default.png")).scaled(
+        icon.setPixmap(QPixmap(os.path.join(ICONS_DIR, "cleanwin.png")).scaled(
             34, 34, Qt.KeepAspectRatio, Qt.SmoothTransformation
         ))
         header.addWidget(icon)
         title_stack = QVBoxLayout()
-        self.title_label = QLabel("CleanWin 2.0.1")
+        self.title_label = QLabel("CleanWin 2.0.2")
         self.title_label.setStyleSheet("font-size: 19px; font-weight: 700;")
         self.subtitle_label = QLabel()
         self.subtitle_label.setStyleSheet("color: #6b7280;")
@@ -721,7 +721,7 @@ class FullMainWindow(UnifiedMainWindow):
     def _build_ui(self):
         self.resize(1180, 760)
         self.setMinimumSize(980, 650)
-        self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "default.png")))
+        self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "cleanwin.png")))
         self.setStyleSheet(self.styleSheet() + """
             QMainWindow { background: #f3f5f8; }
             QFrame#sidebar { background: #eef1f5; border-right: 1px solid #dfe4eb; }
@@ -1086,7 +1086,7 @@ class FullMainWindow(UnifiedMainWindow):
         about_card_layout = QVBoxLayout(about_card)
         about_card_layout.setContentsMargins(22, 20, 22, 20)
         about_card_layout.setSpacing(10)
-        self.about_name = QLabel("CleanWin 2.0.1")
+        self.about_name = QLabel("CleanWin 2.0.2")
         self.about_name.setStyleSheet("font-size: 21px; font-weight: 700;")
         self.about_description = QLabel()
         self.about_description.setWordWrap(True)
@@ -1097,6 +1097,9 @@ class FullMainWindow(UnifiedMainWindow):
         for link in (self.about_website, self.about_email):
             link.setOpenExternalLinks(True)
             link.setTextFormat(Qt.RichText)
+        about_logo = QLabel()
+        about_logo.setPixmap(QPixmap(os.path.join(ICONS_DIR, "cleanwin.png")).scaled(110, 110, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        about_card_layout.addWidget(about_logo)
         about_card_layout.addWidget(self.about_name)
         about_card_layout.addWidget(self.about_description)
         about_card_layout.addWidget(self.about_developer)

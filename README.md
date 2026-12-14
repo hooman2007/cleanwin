@@ -1,6 +1,8 @@
+![CleanWin CW](icons/cleanwin.png)
+
 # CleanWin
 
-CleanWin 2.0.1 is a bilingual Windows utility for managing built-in AppX packages and installed desktop applications.
+CleanWin 2.0.2 is a bilingual Windows utility for managing built-in AppX packages and installed desktop applications.
 
 [English](#english) · [فارسی](#فارسی) · [Latest release](https://github.com/hooman2007/cleanwin/releases)
 
@@ -35,7 +37,7 @@ Review the package list before confirming. Removing Windows packages may affect 
 
 ### Screenshots
 
-> The screenshots below need an update for the unified 2.0.1 interface.
+> The screenshots below need an update for the unified 2.0.2 interface.
 
 **Main window**
 
@@ -64,13 +66,13 @@ The interface can be opened normally. Run CleanWin as administrator to use the c
 
 ### Download the published release
 
-Download [CleanWin-v2.0.1-Windows-x64.zip](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.1), extract it, and run CleanWinApp.exe. The v1.0.1 binary is obsolete and should not be used for package removal.
+This branch is a development preview. For published builds, see [Releases](https://github.com/hooman2007/cleanwin/releases).
 
 ### Build an executable from the current source
 
 ```powershell
 py -m pip install PyInstaller
-py -m PyInstaller --noconfirm --onefile --windowed --icon "icons/default.png" --add-data "icons;icons" --version-file "Version.txt" --name "CleanWinApp" cleanwin.py
+py -m PyInstaller --noconfirm --onefile --windowed --icon "icons/cleanwin.ico" --add-data "icons;icons" --version-file "Version.txt" --name "CleanWinApp" cleanwin.py
 ```
 
 The executable is created at `dist/CleanWinApp.exe`.
@@ -129,7 +131,7 @@ py cleanwin.py
 
 ### نسخهٔ منتشرشده
 
-فایل [CleanWin-v2.0.1-Windows-x64.zip](https://github.com/hooman2007/cleanwin/releases/tag/v2.0.1) را دریافت و از حالت فشرده خارج کنید، سپس CleanWinApp.exe را اجرا کنید. فایل اجرایی v1.0.1 قدیمی است و برای حذف برنامه‌ها مناسب نیست.
+این شاخه پیش‌نمایش توسعه است. نسخه‌های منتشرشده در [صفحهٔ انتشار](https://github.com/hooman2007/cleanwin/releases) در دسترس هستند.
 
 ### مجوز
 
