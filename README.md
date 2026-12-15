@@ -28,6 +28,12 @@ Get-FileHash -Algorithm SHA256 -LiteralPath '.\CleanWin-2.0.2-Windows-x64.zip'
 
 SHA-256 for the v2.0.2 Windows ZIP: `09025ca60f18f8b05355217da8bcb8ffab233913f5d0faddd5ad89ffe6f1bde1`.
 
+## Try CleanWin and share feedback
+
+Try the unsigned release in a Windows 10 or 11 x64 virtual machine. In **Installed Apps**, find a desktop app or a Microsoft Store app and open **Preview**. No uninstall is needed.
+
+[Share your experience on GitHub](https://github.com/hooman2007/cleanwin/issues/new?title=%5BFeedback%5D%20): include your Windows and CleanWin versions, what you tried, and whether the preview made it clear what would be removed and for which accounts. Please leave out personal or company information.
+
 ## What’s in v2.0.2
 
 - **Overview:** Counts for managed apps, Microsoft Store packages and desktop apps, plus shortcuts to common tasks.
@@ -106,6 +112,12 @@ To produce the Windows executable in `dist\CleanWin.exe`:
 <li>فایل <code>CleanWin.exe</code> را روی ویندوز ۱۰ یا ۱۱ اجرا کنید. فایل اجرایی امضای دیجیتال ندارد. هش آن در <code>SHA256SUMS.txt</code> است.</li>
 <li>در بخش برنامه‌های نصب‌شده، جست‌وجو یا فیلتر کنید و برنامه‌ها را انتخاب کنید. پیش‌نمایش را باز کنید و بعد از بررسی فهرست، حذف را تأیید کنید.</li>
 </ol>
+
+<h3>تست کلین‌وین و ثبت تجربه</h3>
+
+<p>نسخهٔ بدون امضا را در ماشین مجازی ویندوز ۱۰ یا ۱۱ (۶۴ بیتی) امتحان کنید. در بخش برنامه‌های نصب‌شده، یک برنامهٔ دسکتاپ یا Microsoft Store را پیدا کنید و پیش‌نمایش حذف را باز کنید. نیازی به حذف برنامه نیست.</p>
+
+<p><a href="https://github.com/hooman2007/cleanwin/issues/new?title=%5BFeedback%5D%20">تجربه‌تان را در گیت‌هاب ثبت کنید</a>: نسخهٔ ویندوز و کلین‌وین، چیزی که امتحان کردید و اینکه آیا پیش‌نمایش روشن می‌کرد چه چیزی و برای کدام حساب‌ها حذف می‌شود را بنویسید. لطفاً اطلاعات شخصی یا سازمانی را وارد نکنید.</p>
 
 <h3>امکانات و محدودهٔ حذف</h3>
 
