@@ -1462,9 +1462,11 @@ class InventoryStatusDelegate(QStyledItemDelegate):
         text = index.data()
         built_in = index.data(Qt.UserRole)
         width = option.fontMetrics.horizontalAdvance(text) + 18
-        rect = QRectF(option.rect.x() + 8, option.rect.center().y() - 9, width, 19)
+        height = option.fontMetrics.height() + 8
+        rect = QRectF(option.rect.x() + 8, option.rect.center().y() - height / 2, width, height)
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
+        painter.setFont(option.font)
         painter.setPen(Qt.NoPen)
         painter.setBrush(QColor("#deedff" if built_in else "#dff3df"))
         painter.drawRoundedRect(rect, 9.5, 9.5)
@@ -1492,17 +1494,18 @@ class InventoryNameDelegate(QStyledItemDelegate):
                 rect.adjust(30, 0, 0, 0)
         alignment = Qt.AlignVCenter | (Qt.AlignRight if rtl else Qt.AlignLeft)
         painter.save()
-        font = painter.font()
+        font = QFont(option.font)
         font.setBold(True)
         painter.setFont(font)
         painter.setPen(QColor("#182230"))
-        title = rect.adjusted(0, 0, 0, -17) if version else rect
+        line_height = painter.fontMetrics().height()
+        title = rect.adjusted(0, 0, 0, -line_height) if version else rect
         painter.drawText(title, alignment, painter.fontMetrics().elidedText(name, Qt.ElideRight, title.width()))
         if version:
             font.setBold(False)
             painter.setFont(font)
             painter.setPen(QColor("#566174"))
-            detail = rect.adjusted(0, 19, 0, 0)
+            detail = rect.adjusted(0, line_height, 0, 0)
             painter.drawText(detail, alignment, painter.fontMetrics().elidedText(version, Qt.ElideRight, detail.width()))
         painter.restore()
 
@@ -1598,6 +1601,12 @@ class ConceptBWindow(FullMainWindow):
         self.language_combo.blockSignals(False)
         self.top_language.setCurrentIndex(self.top_language.findData(self.lang))
         self.top_language.currentIndexChanged.connect(self.language_combo.setCurrentIndex)
+        self.text_smaller = QPushButton("A−")
+        self.text_larger = QPushButton("A+")
+        for button, step in ((self.text_smaller, -2), (self.text_larger, 2)):
+            button.setAccessibleName(self._b("Change app list text size", "تغییر اندازه متن فهرست"))
+            button.clicked.connect(lambda checked=False, delta=step: self._change_inventory_zoom(delta))
+            masthead.addWidget(button)
         masthead.addWidget(self.top_language)
         layout.addLayout(masthead)
         layout.addLayout(nav_inset)
@@ -1697,6 +1706,9 @@ class ConceptBWindow(FullMainWindow):
         self.table.setItemDelegateForColumn(1, InventoryNameDelegate(self.table))
         self.table.setItemDelegateForColumn(3, InventoryStatusDelegate(self.table))
         self.table.itemChanged.connect(self._update_action)
+        self.table.cellClicked.connect(self._toggle_inventory_row)
+        self._inventory_zoom = max(12, min(24, int(QSettings("CleanWin", "CleanWin").value("inventoryTextSize", 14))))
+        self._apply_inventory_zoom()
         header = self.table.horizontalHeader()
         header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         header.setStyleSheet("""
@@ -1711,6 +1723,37 @@ class ConceptBWindow(FullMainWindow):
         header.setSectionResizeMode(1, QHeaderView.Stretch)
         for col, width in ((0, 42), (2, 220), (3, 117), (4, 100), (5, 135)):
             self.table.setColumnWidth(col, width)
+
+    def _inventory_row_height(self):
+        return max(48, int(self._inventory_zoom * 3.2) + 10)
+
+    def _change_inventory_zoom(self, delta):
+        self._inventory_zoom = max(12, min(24, self._inventory_zoom + delta))
+        QSettings("CleanWin", "CleanWin").setValue("inventoryTextSize", self._inventory_zoom)
+        self._apply_inventory_zoom()
+
+    def _apply_inventory_zoom(self):
+        font = self.table.font()
+        font.setPointSize(self._inventory_zoom)
+        self.table.setFont(font)
+        self.table.setStyleSheet(
+            f"QTableWidget {{ font-size: {self._inventory_zoom}pt; gridline-color: #edf0f3; border: 0; }}"
+        )
+        self.table.horizontalHeader().setFont(font)
+        self.table.verticalHeader().setDefaultSectionSize(self._inventory_row_height())
+        for row in range(self.table.rowCount()):
+            self.table.setRowHeight(row, self._inventory_row_height())
+        self.text_smaller.setEnabled(self._inventory_zoom > 12)
+        self.text_larger.setEnabled(self._inventory_zoom < 24)
+        self.table.setColumnWidth(0, max(42, self._inventory_zoom * 3))
+
+    def _toggle_inventory_row(self, row, column):
+        # The checkbox already toggles itself through Qt's default delegate.
+        if column == 0 or self._active_tasks or self._batch:
+            return
+        marker = self.table.item(row, 0)
+        if marker is not None and marker.flags() & Qt.ItemIsUserCheckable:
+            marker.setCheckState(Qt.Unchecked if marker.checkState() == Qt.Checked else Qt.Checked)
 
     def _outline_button(self, callback=None):
         button = QPushButton()
@@ -1895,7 +1938,7 @@ class ConceptBWindow(FullMainWindow):
                 if col == 3:
                     item.setData(Qt.UserRole, bool(catalog))
                 self.table.setItem(row, col, item)
-            self.table.setRowHeight(row, 43)
+            self.table.setRowHeight(row, self._inventory_row_height())
         self.table.blockSignals(False)
         self.inventory_metrics[0][0].setText(str(len(self._apps)))
         self.inventory_metrics[1][0].setText(self._size(sum(app.get("estimated_kb", 0) for app in self._apps)))
