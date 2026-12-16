@@ -11,7 +11,8 @@ from PyQt5.QtWidgets import (
     QStackedWidget, QFrame, QGridLayout, QScrollArea, QCheckBox, QTextEdit, QMenu,
     QStyledItemDelegate, QFileIconProvider,
 )
-from PyQt5.QtCore import QFileInfo, QLibraryInfo, QLocale, QRectF, QSettings, QSize, Qt, QThread, QTranslator, pyqtSignal
+from updater import UpdateController
+from PyQt5.QtCore import QTimer, QFileInfo, QLibraryInfo, QLocale, QRectF, QSettings, QSize, Qt, QThread, QTranslator, pyqtSignal
 from PyQt5.QtGui import QColor, QCursor, QFont, QIcon, QPainter, QPixmap
 from concept_b_icons import NavigationTab, line_icon
 from cleanwin_translations import TRANSLATIONS
@@ -267,7 +268,7 @@ class UnifiedMainWindow(QMainWindow):
         self._scan_pending = 0
         self._refresh_requested = False
         self._programs_by_package = {item["powershell_name"].casefold(): item for item in PROGRAMS}
-        self.setWindowTitle("CleanWin 2.0.2")
+        self.setWindowTitle("CleanWin 2.0.3")
         self.setMinimumSize(840, 580)
         self.setWindowIcon(QIcon(os.path.join(ICONS_DIR, "cleanwin.png")))
         self.setStyleSheet(STYLESHEET + """
@@ -314,7 +315,7 @@ class UnifiedMainWindow(QMainWindow):
         ))
         header.addWidget(icon)
         title_stack = QVBoxLayout()
-        self.title_label = QLabel("CleanWin 2.0.2")
+        self.title_label = QLabel("CleanWin 2.0.3")
         self.title_label.setStyleSheet("font-size: 19px; font-weight: 700;")
         self.subtitle_label = QLabel()
         self.subtitle_label.setStyleSheet("color: #6b7280;")
@@ -987,7 +988,7 @@ class FullMainWindow(UnifiedMainWindow):
         about_card_layout = QVBoxLayout(about_card)
         about_card_layout.setContentsMargins(22, 20, 22, 20)
         about_card_layout.setSpacing(10)
-        self.about_name = QLabel("CleanWin 2.0.2")
+        self.about_name = QLabel("CleanWin 2.0.3")
         self.about_name.setStyleSheet("font-size: 21px; font-weight: 700;")
         self.about_description = QLabel()
         self.about_description.setWordWrap(True)
@@ -1408,6 +1409,10 @@ class FullMainWindow(UnifiedMainWindow):
 
     def _apply_language(self):
         super()._apply_language()
+        if hasattr(self, 'update_action'):
+            self.update_action.setText(self._b('Check for updates', 'بررسی به‌روزرسانی'))
+            self.update_button.setText(self._b('Check for updates', 'بررسی به‌روزرسانی'))
+            self.update_controller.language = self.lang
         nav = {
             "overview": self._t("overview"), "cleanup": self._t("cleanup_menu"), "apps": self._t("apps_menu"),
             "appx": self._t("appx_menu"), "desktop": self._t("desktop_menu"),
@@ -1570,6 +1575,12 @@ class ConceptBWindow(FullMainWindow):
         more.setObjectName("footerMenu")
         self.more_button = more
         new_menu = QMenu(more)
+        self.update_controller = UpdateController(self, self.lang)
+        self.update_action = new_menu.addAction(self._b('Check for updates', 'بررسی به‌روزرسانی'), self.update_controller.check)
+        self.update_button = QPushButton(self._b('Check for updates', 'بررسی به‌روزرسانی'))
+        self.update_button.clicked.connect(self.update_controller.check)
+        self.about_page.layout().itemAt(0).widget().layout().addWidget(self.update_button, 0, Qt.AlignLeft)
+        QTimer.singleShot(2000, self.update_controller.check_automatically)
         more.setMenu(new_menu)
         self.extra_actions = {}
         for key in ("appx", "desktop", "guide"):
@@ -1587,6 +1598,15 @@ class ConceptBWindow(FullMainWindow):
         brand.setStyleSheet("font-size: 19px; font-weight: 700;")
         masthead.addWidget(brand)
         masthead.addStretch()
+        self.ui_settings = QSettings('CleanWin', 'CleanWin')
+        try:
+            self.table_text_size = max(10, min(22, int(self.ui_settings.value('tableTextSize', 13))))
+        except (ValueError, TypeError):
+            self.table_text_size = 13
+        for label, step in (('A−', -1), ('A+', 1)):
+            button = QPushButton(label)
+            button.clicked.connect(lambda checked=False, delta=step: self._change_table_text_size(delta))
+            masthead.addWidget(button)
         self.top_language = QComboBox()
         self.top_language.setAccessibleName("Language")
         self.language_combo.blockSignals(True)
@@ -1697,6 +1717,7 @@ class ConceptBWindow(FullMainWindow):
         self.table.setItemDelegateForColumn(1, InventoryNameDelegate(self.table))
         self.table.setItemDelegateForColumn(3, InventoryStatusDelegate(self.table))
         self.table.itemChanged.connect(self._update_action)
+        self.table.cellClicked.connect(self._toggle_clicked_row)
         header = self.table.horizontalHeader()
         header.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
         header.setStyleSheet("""
@@ -1711,6 +1732,28 @@ class ConceptBWindow(FullMainWindow):
         header.setSectionResizeMode(1, QHeaderView.Stretch)
         for col, width in ((0, 42), (2, 220), (3, 117), (4, 100), (5, 135)):
             self.table.setColumnWidth(col, width)
+
+    def _apply_table_text_size(self):
+        size = self.table_text_size
+        font = self.table.font()
+        font.setPixelSize(size)
+        self.table.setFont(font)
+        self.table.setStyleSheet(f"QTableWidget {{ font-size: {size}px; gridline-color: #edf0f3; border: 0; }}")
+        for row in range(self.table.rowCount()):
+            self.table.setRowHeight(row, max(36, size + 22))
+
+    def _change_table_text_size(self, step):
+        self.table_text_size = max(10, min(22, self.table_text_size + step))
+        self.ui_settings.setValue('tableTextSize', self.table_text_size)
+        self.ui_settings.sync()
+        self._apply_table_text_size()
+
+    def _toggle_clicked_row(self, row, column):
+        if column == 0 or self._active_tasks or self._batch:
+            return
+        item = self.table.item(row, 0)
+        if item is not None and item.flags() & Qt.ItemIsUserCheckable:
+            item.setCheckState(Qt.Unchecked if item.checkState() == Qt.Checked else Qt.Checked)
 
     def _outline_button(self, callback=None):
         button = QPushButton()
@@ -1773,7 +1816,7 @@ class ConceptBWindow(FullMainWindow):
         self.sort_label.setText(self._b("Sort by", "مرتب‌سازی"))
         for key, action in self.extra_actions.items():
             action.setText(self.nav_buttons[key].text())
-        self.credit.setText("CleanWin 2.0.2  |  " + self._t("developer_line"))
+        self.credit.setText("CleanWin 2.0.3  |  " + self._t("developer_line"))
         for (_, label), text in zip(self.inventory_metrics, (
             self._b("Total apps", "کل برنامه‌ها"), self._b("Reported size", "حجم ثبت‌شده"), self._b("Selected", "انتخاب‌شده")
         )):
@@ -1895,7 +1938,7 @@ class ConceptBWindow(FullMainWindow):
                 if col == 3:
                     item.setData(Qt.UserRole, bool(catalog))
                 self.table.setItem(row, col, item)
-            self.table.setRowHeight(row, 43)
+            self.table.setRowHeight(row, max(36, self.table_text_size + 22))
         self.table.blockSignals(False)
         self.inventory_metrics[0][0].setText(str(len(self._apps)))
         self.inventory_metrics[1][0].setText(self._size(sum(app.get("estimated_kb", 0) for app in self._apps)))

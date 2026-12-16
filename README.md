@@ -2,7 +2,7 @@
 
 # CleanWin
 
-CleanWin 2.0.2 is a Windows utility available in English, Persian, French, and Spanish for managing built-in AppX packages and installed desktop applications.
+CleanWin 2.0.3 is a Windows utility available in English, Persian, French, and Spanish for managing built-in AppX packages and installed desktop applications.
 
 [English](#english) · [فارسی](#فارسی) · [Latest release](https://github.com/hooman2007/cleanwin/releases)
 
@@ -66,7 +66,7 @@ The interface can be opened normally. Run CleanWin as administrator to use the c
 
 ### Download the published release
 
-Download `CleanWin-2.0.2-Windows-x64.zip` from [Releases](https://github.com/hooman2007/cleanwin/releases), extract it, and run `CleanWin.exe`.
+Download `CleanWin-2.0.3-Windows-x64.zip` from [Releases](https://github.com/hooman2007/cleanwin/releases), extract it, and run `CleanWin.exe`.
 
 ### Build an executable from the current source
 
